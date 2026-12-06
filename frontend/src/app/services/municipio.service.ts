@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { API_URL } from '../core/api';
 import { Municipio } from '../models/municipio.model';
 
 type MunicipioPayload = Omit<Municipio, 'estado'> & {
@@ -18,7 +19,7 @@ export interface MunicipioPagedResponse<T> {
 
 @Injectable({providedIn: 'root'})
 export class MunicipioService {
-    private readonly apiUrl: string = 'http://localhost:8080/municipios';
+    private readonly apiUrl: string = `${API_URL}/municipios`;
 
     constructor(private http: HttpClient) {}
 

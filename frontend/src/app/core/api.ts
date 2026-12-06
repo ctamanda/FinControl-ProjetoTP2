@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { environment } from '../../environments/environment';
 
-export const API_URL = 'http://localhost:8080';
+export const API_URL = environment.apiUrl;
 
 // O back responde erros em RFC 7807 (Problem): o texto útil vem em "detail",
 // e erros de validação trazem a lista "errors" com { field, message }.
