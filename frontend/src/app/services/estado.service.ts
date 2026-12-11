@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Estado } from '../models/estado.model';
 import { Observable } from 'rxjs';
+import { API_URL } from '../core/api';
 
 export interface PagedResponse<T> {
     items: T[];
@@ -13,7 +14,7 @@ export interface PagedResponse<T> {
 
 @Injectable({providedIn: 'root'})
 export class EstadoService {
-    private readonly apiUrl: string = 'http://localhost:8080/estados';
+    private readonly apiUrl: string = `${API_URL}/estados`;
 
     constructor(private http: HttpClient) {}
 

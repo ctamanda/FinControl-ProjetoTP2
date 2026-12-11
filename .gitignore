@@ -11,8 +11,12 @@
 *.jks
 .env
 .env.*
-# Exceção: a chave PÚBLICA do JWT pode ir para o repositório.
+!.env.example
+# Exceção: a chave PÚBLICA de dev do JWT pode ir para o repositório.
 !backend/src/main/resources/publicKey.pem
+deploy/secrets/
+deploy/backups/
+*.sql.gz
 
 # --- Arquivos de IA, prompts e referências de design: NUNCA versionar ---
 CLAUDE.md
