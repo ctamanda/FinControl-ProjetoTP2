@@ -6,10 +6,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router, RouterLink } from '@angular/router';
-import { switchMap } from 'rxjs';
 import { mensagemDeErro } from '../../../core/api';
 import { AuthService } from '../../../core/auth/auth.service';
-import { UsuarioService } from '../../../core/usuario/usuario.service';
 import { senhaForte, telefone } from '../../../core/validadores';
 import { EtapasCadastro } from '../../shared/etapas-cadastro/etapas-cadastro';
 import { FundoAuth } from '../../shared/fundo-auth/fundo-auth';
@@ -21,7 +19,6 @@ type Campo = 'nome' | 'email' | 'telefone' | 'profissao' | 'password' | 'confirm
 type Etapa = 0 | 1;
 
 // Criar conta pessoal: 0) cadastro + senha; 1) completar perfil.
-// Ao concluir, a conta é criada e a pessoa já entra na configuração inicial.
 @Component({
   imports: [
     ReactiveFormsModule,
@@ -42,7 +39,6 @@ type Etapa = 0 | 1;
 export class Register {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
-  private readonly usuarios = inject(UsuarioService);
   private readonly router = inject(Router);
 
   protected readonly form = this.fb.nonNullable.group({
@@ -108,23 +104,21 @@ export class Register {
     this.erro.set('');
     const { confirmacao, ...dados } = this.form.getRawValue();
 
-    this.auth
-      .register({ ...dados, confirmPassword: confirmacao })
-      .pipe(
-        switchMap(() => this.auth.login({ email: dados.email, password: dados.password })),
-        switchMap(() => this.usuarios.carregarPerfil()),
-      )
-      .subscribe({
-        next: () => this.router.navigateByUrl('/bem-vindo'),
-        error: (error: HttpErrorResponse) => {
-          this.carregando.set(false);
-          this.erro.set(mensagemDeErro(error, 'Não foi possível concluir o cadastro.'));
-          // E-mail repetido e senha são da etapa de cadastro.
-          if (error.status === 400 && /e-mail|senha/i.test(this.erro())) {
-            this.etapa.set(0);
-          }
-        },
-      });
+    this.auth.register({ ...dados, confirmPassword: confirmacao }).subscribe({
+      next: () => {
+        void this.router.navigate(['/login'], {
+          queryParams: { cadastrado: '1', email: dados.email },
+        });
+      },
+      error: (error: HttpErrorResponse) => {
+        this.carregando.set(false);
+        this.erro.set(mensagemDeErro(error, 'Não foi possível concluir o cadastro.'));
+        // E-mail repetido e senha são da etapa de cadastro.
+        if (error.status === 400 && /e-mail|senha/i.test(this.erro())) {
+          this.etapa.set(0);
+        }
+      },
+    });
   }
 
 }

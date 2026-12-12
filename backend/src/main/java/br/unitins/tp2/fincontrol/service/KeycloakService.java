@@ -1,13 +1,16 @@
 package br.unitins.tp2.fincontrol.service;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.jboss.logging.Logger;
 
 import br.unitins.tp2.fincontrol.dto.LoginResponseDTO;
 import br.unitins.tp2.fincontrol.service.KeycloakRestClient.KeycloakCredential;
+import br.unitins.tp2.fincontrol.service.KeycloakRestClient.KeycloakRoleRepresentation;
 import br.unitins.tp2.fincontrol.service.KeycloakRestClient.KeycloakUserPayload;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -18,7 +21,9 @@ import jakarta.ws.rs.core.Response;
 @ApplicationScoped
 public class KeycloakService {
 
+    private static final Logger LOG = Logger.getLogger(KeycloakService.class);
     private static final String REALM = "fincontrol";
+    private static final String ROLE_PESSOAL = "PESSOAL";
 
     @Inject
     @RestClient
@@ -55,32 +60,107 @@ public class KeycloakService {
     }
 
     public void criarUsuario(String nome, String email, String password) {
+        LOG.info("Solicitando token administrativo ao Keycloak.");
         String adminToken = obterTokenAdmin();
+        String authorization = "Bearer " + adminToken;
+
+        String[] partes = nome.trim().split(" ", 2);
+        String firstName = partes[0];
+        String lastName = partes.length > 1 ? partes[1] : "Silva";
+
         KeycloakUserPayload payload = new KeycloakUserPayload(
                 email,
                 email,
-                nome,
+                firstName,
+                lastName,
                 true,
                 true,
                 List.of(new KeycloakCredential("password", password, false)));
 
-        try (Response response = keycloakClient.criarUsuario(REALM, "Bearer " + adminToken, payload)) {
-            if (response.getStatus() >= 400) {
+        String userId;
+        LOG.info("Enviando solicitação de criação de usuário ao Keycloak.");
+        try (Response response = keycloakClient.criarUsuario(REALM, authorization, payload)) {
+            int status = response.getStatus();
+            LOG.infof("Resposta da criação no Keycloak: HTTP %d.", status);
+
+            if (status >= 400) {
+                String detalhe = response.hasEntity() ? response.readEntity(String.class) : "";
                 throw new WebApplicationException(
-                        "Erro ao criar usuário no Keycloak (HTTP " + response.getStatus() + ").",
-                        response.getStatus());
+                        "Erro ao criar usuário no Keycloak (HTTP " + status + "): " + detalhe,
+                        status);
+            }
+
+            userId = extrairIdUsuario(response.getHeaderString("Location"));
+        }
+
+        LOG.infof("Buscando role %s no Keycloak.", ROLE_PESSOAL);
+        KeycloakRoleRepresentation role =
+                keycloakClient.buscarRole(REALM, ROLE_PESSOAL, authorization);
+
+        if (role == null || role.id() == null || role.id().isBlank()) {
+            throw new IllegalStateException(
+                    "A role " + ROLE_PESSOAL + " não foi encontrada no Keycloak.");
+        }
+
+        LOG.infof("Atribuindo role %s ao usuário recém-criado.", ROLE_PESSOAL);
+        try (Response response = keycloakClient.atribuirRole(
+                REALM,
+                userId,
+                authorization,
+                List.of(new KeycloakRoleRepresentation(role.id(), role.name())))) {
+            int status = response.getStatus();
+            LOG.infof("Resposta da atribuição da role no Keycloak: HTTP %d.", status);
+
+            if (status >= 400) {
+                String detalhe = response.hasEntity() ? response.readEntity(String.class) : "";
+                throw new WebApplicationException(
+                        "Erro ao atribuir a role no Keycloak (HTTP " + status + "): " + detalhe,
+                        status);
             }
         }
     }
 
+    private String extrairIdUsuario(String location) {
+        if (location == null || location.isBlank()) {
+            throw new WebApplicationException(
+                    "Keycloak criou o usuário sem retornar o cabeçalho Location.",
+                    Response.Status.BAD_GATEWAY);
+        }
+
+        String path = URI.create(location).getPath();
+        String marcador = "/users/";
+        int inicioId = path.lastIndexOf(marcador);
+
+        if (inicioId < 0) {
+            throw new WebApplicationException(
+                    "O cabeçalho Location do Keycloak não contém o ID do usuário.",
+                    Response.Status.BAD_GATEWAY);
+        }
+
+        String userId = path.substring(inicioId + marcador.length());
+        if (userId.isBlank() || userId.contains("/")) {
+            throw new WebApplicationException(
+                    "O cabeçalho Location do Keycloak contém um ID inválido.",
+                    Response.Status.BAD_GATEWAY);
+        }
+
+        return userId;
+    }
+
     private String obterTokenAdmin() {
-        Map<String, Object> resposta = keycloakClient.token(
+        Map<String, Object> resposta = keycloakClient.tokenAdmin(
                 "master",
                 "password",
                 "admin-cli",
-                null,
                 adminUsername,
                 adminPassword);
-        return (String) resposta.get("access_token");
+
+        String accessToken = (String) resposta.get("access_token");
+        if (accessToken == null || accessToken.isBlank()) {
+            LOG.error("Keycloak não retornou um token administrativo.");
+            throw new IllegalStateException("Keycloak não retornou o token administrativo.");
+        }
+
+        return accessToken;
     }
 }

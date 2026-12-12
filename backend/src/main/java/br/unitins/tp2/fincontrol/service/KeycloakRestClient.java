@@ -5,8 +5,11 @@ import java.util.Map;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -31,6 +34,17 @@ public interface KeycloakRestClient {
             @FormParam("password") String password);
 
     @POST
+    @Path("/realms/{realm}/protocol/openid-connect/token")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.APPLICATION_JSON)
+    Map<String, Object> tokenAdmin(
+            @PathParam("realm") String realm,
+            @FormParam("grant_type") String grantType,
+            @FormParam("client_id") String clientId,
+            @FormParam("username") String username,
+            @FormParam("password") String password);
+
+    @POST
     @Path("/admin/realms/{realm}/users")
     @Consumes(MediaType.APPLICATION_JSON)
     Response criarUsuario(
@@ -38,10 +52,28 @@ public interface KeycloakRestClient {
             @HeaderParam("Authorization") String authorization,
             KeycloakUserPayload payload);
 
+    @GET
+    @Path("/admin/realms/{realm}/roles/{roleName}")
+    @Produces(MediaType.APPLICATION_JSON)
+    KeycloakRoleRepresentation buscarRole(
+            @PathParam("realm") String realm,
+            @PathParam("roleName") String roleName,
+            @HeaderParam("Authorization") String authorization);
+
+    @POST
+    @Path("/admin/realms/{realm}/users/{userId}/role-mappings/realm")
+    @Consumes(MediaType.APPLICATION_JSON)
+    Response atribuirRole(
+            @PathParam("realm") String realm,
+            @PathParam("userId") String userId,
+            @HeaderParam("Authorization") String authorization,
+            List<KeycloakRoleRepresentation> roles);
+
     record KeycloakUserPayload(
             String username,
             String email,
             String firstName,
+            String lastName,
             boolean enabled,
             boolean emailVerified,
             List<KeycloakCredential> credentials) {
@@ -51,5 +83,9 @@ public interface KeycloakRestClient {
             String type,
             String value,
             boolean temporary) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record KeycloakRoleRepresentation(String id, String name) {
     }
 }
