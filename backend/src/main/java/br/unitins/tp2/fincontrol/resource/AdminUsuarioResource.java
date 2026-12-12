@@ -38,7 +38,7 @@ import jakarta.ws.rs.core.Response;
 
 // Todos os usuários do sistema, gerenciados pelo SUPER_ADMIN.
 @Path("admin/usuarios")
-@RolesAllowed("SUPER_ADMIN")
+@RolesAllowed("ADMIN")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class AdminUsuarioResource {

@@ -1,0 +1,715 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>br.unitins.tp2</groupId>
+    <artifactId>fincontrol</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>quarkus</packaging>
+
+    <properties>
+        <compiler-plugin.version>3.15.0</compiler-plugin.version>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
+        <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
+        <quarkus.platform.version>3.38.3</quarkus.platform.version>
+        <skipITs>true</skipITs>
+        <surefire-plugin.version>3.5.6</surefire-plugin.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>${quarkus.platform.group-id}</groupId>
+                <artifactId>${quarkus.platform.artifact-id}</artifactId>
+                <version>${quarkus.platform.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- REST API -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-rest</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-rest-jackson</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-smallrye-openapi</artifactId>
+        </dependency>
+
+        <!-- ORM + Database -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-orm-panache</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-orm</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-validator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-postgresql</artifactId>
+        </dependency>
+
+        <!-- Migrations (Flyway). Desde o Flyway 10 o suporte ao PostgreSQL
+             fica em modulo separado; a versao e gerenciada pelo BOM do Quarkus. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
+        <!-- Dependency Injection -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-arc</artifactId>
+        </dependency>
+
+        <!-- Security & JWT -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-smallrye-jwt</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-smallrye-jwt-build</artifactId>
+        </dependency>
+        <!-- BCrypt (BcryptUtil) para hash de senha -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-elytron-security-common</artifactId>
+        </dependency>
+
+        <!-- Scheduler -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-scheduler</artifactId>
+        </dependency>
+
+        <!-- Testing -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>rest-assured</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-test-security</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-test-security-jwt</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>${quarkus.platform.group-id}</groupId>
+                <artifactId>quarkus-maven-plugin</artifactId>
+                <version>${quarkus.platform.version}</version>
+                <extensions>true</extensions>
+            </plugin>
+            <plugin>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>${compiler-plugin.version}</version>
+                <configuration>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+            <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>${surefire-plugin.version}</version>
+                <configuration>
+                    <argLine>@{argLine}</argLine>
+                    <systemPropertyVariables>
+                        <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
+                        <maven.home>${maven.home}</maven.home>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>native</id>
+            <activation>
+                <property>
+                    <name>native</name>
+                </property>
+            </activation>
+            <properties>
+                <quarkus.package.jar.enabled>false</quarkus.package.jar.enabled>
+                <skipITs>false</skipITs>
+                <quarkus.native.enabled>true</quarkus.native.enabled>
+            </properties>
+        </profile>
+    </profiles>
+</project>
+ 
+package br.unitins.tp2.fincontrol.model;
+
+// Filtros de situação da lista de usuários do admin (GET /admin/usuarios?situacao=).
+public enum SituacaoUsuario {
+    // Bloqueada agora por senhas erradas seguidas.
+    BLOQUEADO,
+    // Conta pessoal ativa cujo último acesso registrado foi há 30 dias ou mais.
+    SEM_ACESSO_30_DIAS,
+    // Conta pessoal ativa que nunca fez um lançamento.
+    SEM_LANCAMENTO
+}
+ 
+package br.unitins.tp2.fincontrol.model;
+
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+
+@Entity
+public class Usuario extends DefaultEntity {
+
+    @Column(name = "email", length = 254, nullable = false, unique = true)
+    private String email;
+
+    @Column(name = "nome", length = 100, nullable = false)
+    private String nome;
+
+    @Column(name = "password", length = 100, nullable = false)
+    private String password;
+
+    // Telefone: só dígitos (DDD + número).
+    @Column(length = 11)
+    private String telefone;
+
+    // Só para contas pessoais.
+    @Column(length = 100)
+    private String profissao;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", length = 20, nullable = false)
+    private Role role;
+
+    // Desativado não entra nem usa token antigo, mas o cadastro e o histórico continuam.
+    @Column(nullable = false)
+    private boolean ativo = true;
+
+    // Módulos escolhidos pela conta pessoal.
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "usuario_modulo", joinColumns = @JoinColumn(name = "usuario_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "modulo", length = 20, nullable = false)
+    private Set<Modulo> modulos = new HashSet<>();
+
+    // Senhas erradas seguidas (login ou confirmação de senha); zera ao acertar.
+    @Column(name = "tentativas_login", nullable = false)
+    private int tentativasLogin;
+
+    // Bloqueio temporário depois de muitas tentativas erradas.
+    @Column(name = "bloqueado_ate")
+    private LocalDateTime bloqueadoAte;
+
+    // Vai no token (claim "sv"). Sobe ao trocar senha/e-mail ou em "sair de todos os dispositivos":
+    // tokens com a versão antiga deixam de valer.
+    @Column(name = "versao_sessao", nullable = false)
+    private int versaoSessao;
+
+    // Último login com sucesso (o painel do admin mostra; a renovação do token não conta).
+    @Column(name = "ultimo_acesso")
+    private LocalDateTime ultimoAcesso;
+
+    // Senha provisória gerada pelo admin: até trocar, só vê o próprio perfil e troca a senha.
+    @Column(name = "trocar_senha", nullable = false)
+    private boolean trocarSenha;
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getNome() {
+        return nome;
+    }
+
+    public void setNome(String nome) {
+        this.nome = nome;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
+    }
+
+    public String getTelefone() {
+        return telefone;
+    }
+
+    public void setTelefone(String telefone) {
+        this.telefone = telefone;
+    }
+
+    public String getProfissao() {
+        return profissao;
+    }
+
+    public void setProfissao(String profissao) {
+        this.profissao = profissao;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public void setRole(Role role) {
+        this.role = role;
+    }
+
+    public boolean isAtivo() {
+        return ativo;
+    }
+
+    public void setAtivo(boolean ativo) {
+        this.ativo = ativo;
+    }
+
+    public Set<Modulo> getModulos() {
+        return modulos;
+    }
+
+    public void setModulos(Set<Modulo> modulos) {
+        this.modulos = modulos;
+    }
+
+    public int getTentativasLogin() {
+        return tentativasLogin;
+    }
+
+    public void setTentativasLogin(int tentativasLogin) {
+        this.tentativasLogin = tentativasLogin;
+    }
+
+    public LocalDateTime getBloqueadoAte() {
+        return bloqueadoAte;
+    }
+
+    public void setBloqueadoAte(LocalDateTime bloqueadoAte) {
+        this.bloqueadoAte = bloqueadoAte;
+    }
+
+    public int getVersaoSessao() {
+        return versaoSessao;
+    }
+
+    public void setVersaoSessao(int versaoSessao) {
+        this.versaoSessao = versaoSessao;
+    }
+
+    public LocalDateTime getUltimoAcesso() {
+        return ultimoAcesso;
+    }
+
+    public void setUltimoAcesso(LocalDateTime ultimoAcesso) {
+        this.ultimoAcesso = ultimoAcesso;
+    }
+
+    public boolean isTrocarSenha() {
+        return trocarSenha;
+    }
+
+    public void setTrocarSenha(boolean trocarSenha) {
+        this.trocarSenha = trocarSenha;
+    }
+
+    // Bloqueada agora por senhas erradas seguidas?
+    public boolean isBloqueado() {
+        return bloqueadoAte != null && bloqueadoAte.isAfter(LocalDateTime.now());
+    }
+}
+ 
+# =====================================================================
+# FinControl - application.properties
+# Perfis: (padrao = prod) | %dev = quarkus:dev | %test = ./mvnw test
+# =====================================================================
+
+# --- Banco de dados (PostgreSQL) -------------------------------------
+# Os valores depois de ":" sao os padroes locais; em producao vem de variaveis de ambiente.
+quarkus.datasource.db-kind=postgresql
+quarkus.datasource.jdbc.url=${DATABASE_URL:jdbc:postgresql://localhost:5432/fincontroldb}
+quarkus.datasource.username=${DATABASE_USER:fincontrol}
+quarkus.datasource.password=${DATABASE_PASSWORD:123456}
+
+# Docker devservices desligado (banco local ou docker compose)
+quarkus.devservices.enabled=false
+
+# --- Schema: quem cria/altera tabela e o Flyway; o Hibernate so valida --
+# Migrations em src/main/resources/db/migration (V1__, V2__, ...).
+# Migration que ja foi para a main NUNCA e editada: cria-se outra por cima.
+quarkus.flyway.migrate-at-start=true
+quarkus.hibernate-orm.database.generation=validate
+quarkus.jackson.write-dates-as-timestamps=false
+
+# --- Servidor / CORS -------------------------------------------------
+quarkus.http.port=8080
+quarkus.http.cors.enabled=true
+quarkus.http.cors.origins=http://localhost:4200,https://ctamanda.github.io
+quarkus.http.cors.methods=GET,PUT,POST,DELETE,PATCH,OPTIONS
+quarkus.http.cors.headers=accept, authorization, content-type, x-requested-with
+quarkus.http.cors.exposed-headers=Authorization, Content-Disposition, X-Page, X-Page-Size, X-Total-Count
+quarkus.http.cors.access-control-max-age=24H
+quarkus.http.cors.access-control-allow-credentials=true
+
+# --- JWT (SmallRye) --------------------------------------------------
+# Chaves em src/main/resources (classpath). NUNCA em META-INF/resources,
+# que o Quarkus serve como conteudo estatico publico.
+# As variaveis *_LOCATION permitem apontar para arquivo externo (ex.: secret file no deploy).
+mp.jwt.verify.issuer=fincontrol
+mp.jwt.verify.publickey.location=${JWT_PUBLIC_KEY_LOCATION:publicKey.pem}
+smallrye.jwt.sign.key.location=${JWT_PRIVATE_KEY_LOCATION:privateKey.pem}
+
+# --- Documentação OpenAPI / Swagger UI (http://localhost:8080/q/swagger-ui) ---
+quarkus.smallrye-openapi.info-title=FinControl API
+quarkus.smallrye-openapi.info-version=1.0.0
+quarkus.smallrye-openapi.info-description=API REST do FinControl: usuários, transações, categorias e contas, com autenticação JWT. Use POST /auth/login e cole o token em Authorize.
+quarkus.swagger-ui.title=FinControl API
+
+# --- Erros RFC 7807: base do campo "type" ----------------------------
+problem.base-url=${PROBLEM_BASE_URL:https://api.fincontrol.com}
+%dev.problem.base-url=http://localhost:8080
+%test.problem.base-url=http://localhost:8081
+
+# --- Scheduler (recorrencias) ----------------------------------------
+quarkus.scheduler.enabled=true
+
+# --- Logs (somente dev) ----------------------------------------------
+# bind-parameters imprime valores reais (e-mail, hash de senha): nunca fora do dev.
+%dev.quarkus.hibernate-orm.log.sql=true
+%dev.quarkus.hibernate-orm.log.bind-parameters=true
+%dev.quarkus.log.console.enable=true
+%dev.quarkus.log.console.level=DEBUG
+%dev.quarkus.log.category."br.unitins.tp2.fincontrol".level=DEBUG
+
+# --- Dados de demonstracao (somente dev) ------------------------------
+# Classe dev/CargaDemonstracao, que so existe no perfil dev.
+# carregar = cria se ainda nao existir | zerar = apaga | recarregar = apaga e cria | nada
+# Para trocar sem editar o arquivo: ./mvnw quarkus:dev -Dfincontrol.demo=recarregar
+%dev.fincontrol.demo=carregar
+
+# --- Testes: H2 em memoria, sem depender de Docker/PostgreSQL --------
+# Flyway desligado; o schema vem das entidades (drop-and-create).
+%test.quarkus.datasource.db-kind=h2
+%test.quarkus.datasource.jdbc.url=jdbc:h2:mem:fincontrol_test;DB_CLOSE_DELAY=-1
+%test.quarkus.datasource.username=sa
+%test.quarkus.datasource.password=sa
+%test.quarkus.flyway.migrate-at-start=false
+%test.quarkus.hibernate-orm.database.generation=drop-and-create
+# Chaves JWT dos testes: geradas na hora por ChavesJwtTeste (src/test), nada versionado.
+ 
+import { HttpErrorResponse } from '@angular/common/http';
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
+import { mensagemDeErro } from '../../core/api';
+import { AuthService } from '../../core/auth/auth.service';
+import { UsuarioService } from '../../core/usuario/usuario.service';
+import { formatarTelefone, senhaForte, telefone } from '../../core/validadores';
+import { MODULOS, ROTULOS_ROLE } from '../../models/usuario.model';
+import { pedirSenha } from '../shared/confirmar-senha/confirmar-senha';
+import { Mascara } from '../shared/mascara/mascara';
+import { RequisitosSenha } from '../shared/requisitos-senha/requisitos-senha';
+
+// Meu perfil: cartão de identidade (quem sou, onde, com que acesso), dados pessoais e segurança.
+// Tudo que altera dados pessoais ou credenciais pede a senha atual de novo (o back confere).
+// As funcionalidades da conta pessoal ficam em /configuracoes.
+@Component({
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, Mascara, RequisitosSenha],
+  selector: 'app-perfil',
+  styleUrl: './perfil.css',
+  templateUrl: './perfil.html',
+})
+export class Perfil implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly usuarioService = inject(UsuarioService);
+  private readonly auth = inject(AuthService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snack = inject(MatSnackBar);
+
+  protected readonly usuario = this.usuarioService.perfil;
+  protected readonly pessoal = computed(() => this.usuario()?.role === 'PESSOAL');
+  protected readonly rotulosRole = ROTULOS_ROLE;
+  protected readonly formatarTelefone = formatarTelefone;
+
+  protected readonly iniciais = computed(() =>
+    (this.usuario()?.nome ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0].toUpperCase())
+      .join(''),
+  );
+
+  // O que a pessoa pode usar hoje (só os que já têm tela).
+  protected readonly acessos = computed(() =>
+    (this.usuario()?.modulos ?? []).filter((m) => MODULOS[m].disponivel).map((m) => MODULOS[m]),
+  );
+
+  protected readonly form = this.fb.nonNullable.group({
+    nome: ['', [Validators.required, Validators.maxLength(100)]],
+    telefone: ['', [Validators.required, telefone]],
+    profissao: ['', [Validators.maxLength(100)]],
+  });
+
+  protected readonly carregando = signal(true);
+  protected readonly salvando = signal(false);
+
+  // ---------------------------------------------------------- segurança
+
+  protected readonly formSenha = this.fb.nonNullable.group(
+    {
+      senhaAtual: ['', Validators.required],
+      novaSenha: ['', [Validators.required, senhaForte]],
+      confirmacaoSenha: ['', Validators.required],
+    },
+    { validators: senhasIguais },
+  );
+  protected readonly novaSenha = toSignal(this.formSenha.controls.novaSenha.valueChanges, { initialValue: '' });
+  protected readonly confirmacao = toSignal(this.formSenha.controls.confirmacaoSenha.valueChanges, { initialValue: '' });
+  protected readonly mostrarSenhas = signal(false);
+  protected readonly trocandoSenha = signal(false);
+
+  protected readonly formEmail = this.fb.nonNullable.group({
+    novoEmail: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
+  });
+  protected readonly editandoEmail = signal(false);
+  protected readonly trocandoEmail = signal(false);
+  protected readonly encerrando = signal(false);
+
+  ngOnInit(): void {
+    this.usuarioService.carregarPerfil().subscribe({
+      next: (u) => {
+        this.form.patchValue({
+          nome: u.nome,
+          telefone: formatarTelefone(u.telefone),
+          profissao: u.profissao ?? '',
+        });
+        if (u.role === 'PESSOAL') {
+          this.form.controls.profissao.addValidators(Validators.required);
+          this.form.controls.profissao.updateValueAndValidity();
+        }
+        this.form.markAsPristine();
+        this.carregando.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.avisar(mensagemDeErro(error, 'Erro ao carregar o perfil.'));
+        this.carregando.set(false);
+      },
+    });
+  }
+
+  invalido(campo: 'nome' | 'telefone' | 'profissao'): boolean {
+    const c = this.form.controls[campo];
+    return c.invalid && c.touched;
+  }
+
+  invalidoSenha(campo: 'senhaAtual' | 'novaSenha' | 'confirmacaoSenha'): boolean {
+    const c = this.formSenha.controls[campo];
+    return c.touched && (c.invalid || (campo === 'confirmacaoSenha' && this.formSenha.hasError('senhasDiferentes')));
+  }
+
+  // Dados pessoais: pede a senha de novo antes de gravar.
+  salvar(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    pedirSenha(this.dialog, {
+      titulo: 'Confirme que é você',
+      mensagem: 'Para alterar seus dados pessoais, digite a sua senha atual.',
+      confirmar: 'Salvar alterações',
+    }).subscribe((senhaAtual) => {
+      if (!senhaAtual) return;
+      this.salvando.set(true);
+      const v = this.form.getRawValue();
+      this.usuarioService
+        .atualizarPerfil({ nome: v.nome, telefone: v.telefone, profissao: this.pessoal() ? v.profissao : null, senhaAtual })
+        .subscribe({
+          next: () => {
+            this.avisar('Dados atualizados.');
+            this.salvando.set(false);
+            this.form.markAsPristine();
+          },
+          error: (error: HttpErrorResponse) => {
+            this.avisar(mensagemDeErro(error, 'Erro ao salvar os dados.'));
+            this.salvando.set(false);
+          },
+        });
+    });
+  }
+
+  // A troca de senha já pede a senha atual no próprio formulário.
+  alterarSenha(): void {
+    if (this.formSenha.invalid) {
+      this.formSenha.markAllAsTouched();
+      return;
+    }
+    this.trocandoSenha.set(true);
+    this.auth.alterarSenha(this.formSenha.getRawValue()).subscribe({
+      next: () => {
+        this.trocandoSenha.set(false);
+        this.formSenha.reset();
+        this.avisar('Senha alterada. As sessões abertas em outros aparelhos foram encerradas.');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.trocandoSenha.set(false);
+        this.avisar(mensagemDeErro(error, 'Não foi possível alterar a senha.'));
+      },
+    });
+  }
+
+  alterarEmail(): void {
+    if (this.formEmail.invalid) {
+      this.formEmail.markAllAsTouched();
+      return;
+    }
+    const novoEmail = this.formEmail.getRawValue().novoEmail.trim();
+    pedirSenha(this.dialog, {
+      titulo: 'Confirme que é você',
+      mensagem: 'O e-mail de acesso passará a ser ' + novoEmail + '. Digite a sua senha atual para confirmar.',
+      confirmar: 'Alterar e-mail',
+    }).subscribe((senhaAtual) => {
+      if (!senhaAtual) return;
+      this.trocandoEmail.set(true);
+      this.auth.alterarEmail(novoEmail, senhaAtual).subscribe({
+        next: () => {
+          this.trocandoEmail.set(false);
+          this.editandoEmail.set(false);
+          this.formEmail.reset();
+          this.avisar('E-mail alterado. Use o novo e-mail para entrar.');
+        },
+        error: (error: HttpErrorResponse) => {
+          this.trocandoEmail.set(false);
+          this.avisar(mensagemDeErro(error, 'Não foi possível alterar o e-mail.'));
+        },
+      });
+    });
+  }
+
+  encerrarOutrasSessoes(): void {
+    pedirSenha(this.dialog, {
+      titulo: 'Sair dos outros aparelhos',
+      mensagem: 'As sessões abertas em outros computadores e celulares serão encerradas. Esta continua aberta.',
+      confirmar: 'Encerrar sessões',
+    }).subscribe((senhaAtual) => {
+      if (!senhaAtual) return;
+      this.encerrando.set(true);
+      this.auth.encerrarOutrasSessoes(senhaAtual).subscribe({
+        next: () => {
+          this.encerrando.set(false);
+          this.avisar('Pronto: as outras sessões foram encerradas.');
+        },
+        error: (error: HttpErrorResponse) => {
+          this.encerrando.set(false);
+          this.avisar(mensagemDeErro(error, 'Não foi possível encerrar as sessões.'));
+        },
+      });
+    });
+  }
+
+  private avisar(mensagem: string): void {
+    this.snack.open(mensagem, 'Ok', { duration: 4000, verticalPosition: 'top' });
+  }
+}
+
+function senhasIguais(grupo: AbstractControl): ValidationErrors | null {
+  const { novaSenha, confirmacaoSenha } = grupo.value as { novaSenha: string; confirmacaoSenha: string };
+  return confirmacaoSenha && novaSenha !== confirmacaoSenha ? { senhasDiferentes: true } : null;
+}
+ 
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable, signal } from '@angular/core';
+import { Observable, of, tap } from 'rxjs';
+import { API_URL } from '../api';
+import { Modulo, Usuario, UsuarioUpdate } from '../../models/usuario.model';
+
+@Injectable({ providedIn: 'root' })
+export class UsuarioService {
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = `${API_URL}/usuarios/me`;
+
+  // Perfil do usuário logado (perfil e módulos), compartilhado com guards, menu e telas.
+  readonly perfil = signal<Usuario | null>(null);
+
+  carregarPerfil(): Observable<Usuario> {
+    return this.http.get<Usuario>(this.apiUrl).pipe(tap((u) => this.perfil.set(u)));
+  }
+
+  // Usa o perfil já carregado; só vai ao back na primeira vez (ou depois de limpar).
+  garantirPerfil(): Observable<Usuario> {
+    const atual = this.perfil();
+    return atual ? of(atual) : this.carregarPerfil();
+  }
+
+  atualizarPerfil(dados: UsuarioUpdate): Observable<Usuario> {
+    return this.http.put<Usuario>(this.apiUrl, dados).pipe(tap((u) => this.perfil.set(u)));
+  }
+
+  // Funcionalidades da conta pessoal (não pede senha: é preferência, não dado pessoal).
+  atualizarModulos(modulos: Modulo[]): Observable<Usuario> {
+    return this.http.put<Usuario>(`${this.apiUrl}/modulos`, { modulos }).pipe(tap((u) => this.perfil.set(u)));
+  }
+
+  limpar(): void {
+    this.perfil.set(null);
+  }
+}
+ 

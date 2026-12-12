@@ -69,6 +69,9 @@ public class Usuario extends DefaultEntity {
     @Column(name = "trocar_senha", nullable = false)
     private boolean trocarSenha;
 
+    @Column(name = "url_foto_perfil")
+    private String urlFotoPerfil;
+
     public String getEmail() {
         return email;
     }
@@ -171,6 +174,14 @@ public class Usuario extends DefaultEntity {
 
     public void setTrocarSenha(boolean trocarSenha) {
         this.trocarSenha = trocarSenha;
+    }
+
+    public String getUrlFotoPerfil() {
+        return urlFotoPerfil;
+    }
+
+    public void setUrlFotoPerfil(String urlFotoPerfil) {
+        this.urlFotoPerfil = urlFotoPerfil;
     }
 
     // Bloqueada agora por senhas erradas seguidas?

@@ -22,6 +22,7 @@ public record UsuarioResponseDTO(
         LocalDateTime ultimoAcesso,
         LocalDateTime bloqueadoAte,
         boolean trocarSenha,
-        String plano
+        String plano,
+        String urlFotoPerfil
 ) {
 }

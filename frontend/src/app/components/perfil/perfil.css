@@ -48,6 +48,7 @@
   font-size: 30px;
   font-weight: 600;
   position: relative;
+  object-fit: cover; /* Adicionado para a imagem não distorcer */
 }
 
 .identidade h1 {
@@ -158,4 +159,8 @@
   font-size: 16px;
   width: 16px;
   height: 16px;
+}
+
+img.avatar {
+  object-fit: cover;
 }

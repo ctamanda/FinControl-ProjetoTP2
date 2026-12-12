@@ -39,7 +39,11 @@
       <mat-icon>notifications_none</mat-icon>
     </button>
     <button class="avatar" type="button" [class.admin]="perfil()?.role === 'SUPER_ADMIN'" [matMenuTriggerFor]="menuConta" aria-label="Minha conta">
-      {{ iniciais() }}
+      @if (fotoUrl(); as url) {
+        <img class="avatar-img" [src]="url" alt="Foto de perfil" />
+      } @else {
+        {{ iniciais() }}
+      }
     </button>
   </div>
 </header>

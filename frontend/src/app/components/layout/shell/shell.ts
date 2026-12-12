@@ -68,6 +68,10 @@ export class Shell implements OnInit {
   protected readonly planoAtual = computed(() => this.assinaturaService.assinaturaAtual()?.plano?.nome || 'Free');
   protected readonly nome = computed(() => this.perfil()?.nome || this.auth.email());
   protected readonly iniciais = computed(() => iniciais(this.nome()));
+  protected readonly fotoUrl = computed(() => {
+    const url = this.perfil()?.urlFotoPerfil;
+    return url ? `${url}?v=${this.usuarioService.fotoVersao()}` : null;
+  });
 
   // Menu completo, por seção: só o que o usuário pode abrir (o back barra o resto).
   protected readonly secoes = computed<Secao[]>(() => {

@@ -5,7 +5,7 @@ import br.unitins.tp2.fincontrol.dto.LoginResponseDTO;
 import br.unitins.tp2.fincontrol.dto.RegisterRequestDTO;
 import br.unitins.tp2.fincontrol.mapper.UsuarioResponseMapper;
 import br.unitins.tp2.fincontrol.model.Usuario;
-import br.unitins.tp2.fincontrol.security.Tokens;
+import br.unitins.tp2.fincontrol.service.KeycloakService;
 import br.unitins.tp2.fincontrol.service.UsuarioService;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -25,12 +25,16 @@ public class AuthResource {
     @Inject
     UsuarioService usuarioService;
 
-    // 201 com os dados públicos do usuário criado (sem senha).
+    @Inject
+    KeycloakService keycloakService;
+
     @POST
     @Path("register")
     public Response register(
             @Valid @NotNull(message = "O corpo da requisição deve ser informado.") RegisterRequestDTO dto) {
+        // Cria o usuário no banco local (com senha criptografada) e replica no Keycloak
         Usuario usuario = usuarioService.criar(dto);
+        keycloakService.criarUsuario(usuario.getNome(), usuario.getEmail(), dto.password());
 
         return Response.status(Response.Status.CREATED)
                 .entity(UsuarioResponseMapper.toResponse(usuario))
@@ -41,11 +45,8 @@ public class AuthResource {
     @Path("login")
     public LoginResponseDTO login(
             @Valid @NotNull(message = "O corpo da requisição deve ser informado.") LoginRequestDTO dto) {
-        Usuario usuario = usuarioService.autenticar(
-                dto.email(),
-                dto.password());
-        usuarioService.registrarAcesso(usuario);
-
-        return Tokens.emitir(usuario);
+        // Apenas valida no Keycloak e retorna o token.
+        // O usuário já deve existir no banco local (criado via /register ou inserido manualmente).
+        return keycloakService.login(dto.email(), dto.password());
     }
 }

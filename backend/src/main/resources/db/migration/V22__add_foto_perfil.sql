@@ -1,0 +1,1 @@
+ALTER TABLE usuario ADD COLUMN url_foto_perfil VARCHAR(255);

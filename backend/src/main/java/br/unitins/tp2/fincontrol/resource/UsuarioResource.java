@@ -1,6 +1,14 @@
 package br.unitins.tp2.fincontrol.resource;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+
 import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
+
+import io.quarkus.security.Authenticated;
 
 import br.unitins.tp2.fincontrol.dto.ConfirmacaoSenhaDTO;
 import br.unitins.tp2.fincontrol.dto.EmailUpdateDTO;
@@ -43,9 +51,20 @@ public class UsuarioResource {
 
     @GET
     @Path("me")
+    @Authenticated
     @PermiteSenhaProvisoria
     public UsuarioResponseDTO buscarMeuPerfil() {
         return UsuarioResponseMapper.toResponse(usuarioService.buscarLogado(jwt.getName()));
+    }
+
+    @POST
+    @Path("perfil/foto")
+    @Authenticated
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    public UsuarioResponseDTO uploadFotoPerfil(@RestForm("file") FileUpload arquivo) throws IOException {
+        try (InputStream stream = Files.newInputStream(arquivo.uploadedFile())) {
+            return UsuarioResponseMapper.toResponse(usuarioService.atualizarFotoPerfil(jwt.getName(), stream));
+        }
     }
 
     @PUT

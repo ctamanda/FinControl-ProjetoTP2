@@ -18,9 +18,6 @@ import { pedirSenha } from '../shared/confirmar-senha/confirmar-senha';
 import { Mascara } from '../shared/mascara/mascara';
 import { RequisitosSenha } from '../shared/requisitos-senha/requisitos-senha';
 
-// Meu perfil: cartão de identidade (quem sou, onde, com que acesso), dados pessoais e segurança.
-// Tudo que altera dados pessoais ou credenciais pede a senha atual de novo (o back confere).
-// As funcionalidades da conta pessoal ficam em /configuracoes.
 @Component({
   imports: [ReactiveFormsModule, RouterLink, DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, Mascara, RequisitosSenha],
   selector: 'app-perfil',
@@ -47,6 +44,32 @@ export class Perfil implements OnInit {
       .map((p) => p[0].toUpperCase())
       .join(''),
   );
+
+  protected readonly fotoVersao = signal(Date.now());
+  protected readonly fotoUrl = computed(() => {
+    const url = this.usuario()?.urlFotoPerfil;
+    return url ? `${url}?v=${this.fotoVersao()}` : null;
+  });
+
+  onSelecionarFoto(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const arquivo = input.files?.[0];
+    if (!arquivo) return;
+
+    this.usuarioService.uploadFotoPerfil(arquivo).subscribe({
+      next: () => {
+        // Recarrega o perfil para atualizar a URL da imagem na tela
+        this.usuarioService.carregarPerfil().subscribe({
+          next: () => {
+            this.fotoVersao.set(Date.now());
+            this.snack.open('Foto de perfil atualizada!', 'OK', { duration: 3000 });
+          },
+        });
+      },
+      error: (err: HttpErrorResponse) =>
+        this.snack.open(mensagemDeErro(err, 'Erro ao enviar foto de perfil.'), 'OK', { duration: 4000 }),
+    });
+  }
 
   // O que a pessoa pode usar hoje (só os que já têm tela).
   protected readonly acessos = computed(() =>

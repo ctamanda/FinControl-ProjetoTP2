@@ -1,0 +1,973 @@
+package br.unitins.tp2.fincontrol.resource;
+
+import java.util.List;
+
+import org.eclipse.microprofile.jwt.JsonWebToken;
+
+import br.unitins.tp2.fincontrol.dto.AdminUsuarioRequestDTO;
+import br.unitins.tp2.fincontrol.dto.AdminUsuarioUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.FichaUsuarioDTO;
+import br.unitins.tp2.fincontrol.dto.PageResponse;
+import br.unitins.tp2.fincontrol.dto.SenhaProvisoriaDTO;
+import br.unitins.tp2.fincontrol.dto.UsuarioResponseDTO;
+import br.unitins.tp2.fincontrol.mapper.UsuarioResponseMapper;
+import br.unitins.tp2.fincontrol.model.Role;
+import br.unitins.tp2.fincontrol.model.SituacaoUsuario;
+import br.unitins.tp2.fincontrol.model.Usuario;
+import br.unitins.tp2.fincontrol.service.AdminConsultaService;
+import br.unitins.tp2.fincontrol.service.AdminUsuarioService;
+import br.unitins.tp2.fincontrol.service.UsuarioService;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+
+// Todos os usuários do sistema, gerenciados pelo SUPER_ADMIN.
+@Path("admin/usuarios")
+@RolesAllowed("SUPER_ADMIN")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public class AdminUsuarioResource {
+
+    @Inject
+    AdminUsuarioService service;
+
+    @Inject
+    UsuarioService usuarioService;
+
+    @Inject
+    br.unitins.tp2.fincontrol.repository.AssinaturaRepository assinaturaRepository;
+
+    @Inject
+    JsonWebToken jwt;
+
+    @GET
+    public PageResponse<UsuarioResponseDTO> listar(@QueryParam("busca") String busca,
+            @QueryParam("role") Role role,
+            @QueryParam("ativo") Boolean ativo,
+            @QueryParam("situacao") SituacaoUsuario situacao,
+            @QueryParam("page") @DefaultValue("0") int page,
+            @QueryParam("pageSize") @DefaultValue("20") int pageSize) {
+        AdminConsultaService.validarPaginacao(page, pageSize);
+        PanacheQuery<Usuario> query = service.pesquisar(busca, role, ativo, situacao);
+        List<Usuario> usuarios = query.page(page, pageSize).list();
+        List<Long> ids = usuarios.stream().map(Usuario::getId).toList();
+        java.util.Map<Long, String> planos = assinaturaRepository.buscarPlanosPorUsuarioIds(ids);
+
+        return PageResponse.of(usuarios, page, pageSize, query.count(), u -> {
+            String plano = planos.get(u.getId());
+            if (plano == null && u.getRole() == Role.PESSOAL) {
+                plano = "Free";
+            }
+            return UsuarioResponseMapper.toResponse(u, plano);
+        });
+    }
+
+    @GET
+    @Path("{id}")
+    public UsuarioResponseDTO buscar(@PathParam("id") Long id) {
+        Usuario usuario = service.buscar(id);
+        String plano = null;
+        if (usuario.getRole() == Role.PESSOAL) {
+            java.util.Map<Long, String> planos = assinaturaRepository.buscarPlanosPorUsuarioIds(List.of(id));
+            plano = planos.getOrDefault(id, "Free");
+        }
+        return UsuarioResponseMapper.toResponse(usuario, plano);
+    }
+
+    // Cadastro, acesso e quantidades, sem valores nem descrições.
+    @GET
+    @Path("{id}/ficha")
+    public FichaUsuarioDTO ficha(@PathParam("id") Long id) {
+        return service.ficha(id);
+    }
+
+    @POST
+    public Response incluir(
+            @Valid @NotNull(message = "O corpo da requisição deve ser informado.") AdminUsuarioRequestDTO dto) {
+        return Response.status(Response.Status.CREATED)
+                .entity(UsuarioResponseMapper.toResponse(service.criar(dto, getUsuarioLogado())))
+                .build();
+    }
+
+    @PUT
+    @Path("{id}")
+    public UsuarioResponseDTO alterar(@PathParam("id") Long id,
+            @Valid @NotNull(message = "O corpo da requisição deve ser informado.") AdminUsuarioUpdateDTO dto) {
+        return UsuarioResponseMapper.toResponse(service.atualizar(id, dto, getUsuarioLogado()));
+    }
+
+    @PATCH
+    @Path("{id}/ativar")
+    public UsuarioResponseDTO ativar(@PathParam("id") Long id) {
+        return UsuarioResponseMapper.toResponse(service.alterarAtivo(id, true, getUsuarioLogado()));
+    }
+
+    @PATCH
+    @Path("{id}/desativar")
+    public UsuarioResponseDTO desativar(@PathParam("id") Long id) {
+        return UsuarioResponseMapper.toResponse(service.alterarAtivo(id, false, getUsuarioLogado()));
+    }
+
+    @PATCH
+    @Path("{id}/desbloquear")
+    public UsuarioResponseDTO desbloquear(@PathParam("id") Long id) {
+        return UsuarioResponseMapper.toResponse(service.desbloquear(id, getUsuarioLogado()));
+    }
+
+    @POST
+    @Path("{id}/encerrar-sessoes")
+    @Consumes(MediaType.WILDCARD) // sem corpo
+    public UsuarioResponseDTO encerrarSessoes(@PathParam("id") Long id) {
+        return UsuarioResponseMapper.toResponse(service.encerrarSessoes(id, getUsuarioLogado()));
+    }
+
+    // A senha volta só nesta resposta (sem cache); o usuário troca no próximo login.
+    @POST
+    @Path("{id}/senha-provisoria")
+    @Consumes(MediaType.WILDCARD) // sem corpo
+    public Response senhaProvisoria(@PathParam("id") Long id) {
+        return Response.ok(new SenhaProvisoriaDTO(service.gerarSenhaProvisoria(id, getUsuarioLogado())))
+                .header("Cache-Control", "no-store")
+                .build();
+    }
+
+    @DELETE
+    @Path("{id}")
+    public Response excluir(@PathParam("id") Long id) {
+        service.excluir(id, getUsuarioLogado());
+        return Response.noContent().build();
+    }
+
+    private Usuario getUsuarioLogado() {
+        return usuarioService.buscarLogado(jwt.getName());
+    }
+}
+ 
+package br.unitins.tp2.fincontrol.resource;
+
+import org.eclipse.microprofile.jwt.JsonWebToken;
+
+import br.unitins.tp2.fincontrol.dto.ConfirmacaoSenhaDTO;
+import br.unitins.tp2.fincontrol.dto.EmailUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.LoginResponseDTO;
+import br.unitins.tp2.fincontrol.dto.ModulosUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.SenhaUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.UsuarioResponseDTO;
+import br.unitins.tp2.fincontrol.dto.UsuarioUpdateDTO;
+import br.unitins.tp2.fincontrol.mapper.UsuarioResponseMapper;
+import br.unitins.tp2.fincontrol.security.PermiteSenhaProvisoria;
+import br.unitins.tp2.fincontrol.security.Tokens;
+import br.unitins.tp2.fincontrol.service.UsuarioService;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+
+// A própria conta.
+// Alterar dados pessoais, senha ou e-mail exige a senha atual (reautenticação).
+@Path("usuarios")
+@RolesAllowed({"SUPER_ADMIN", "PESSOAL"})
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public class UsuarioResource {
+
+    private static final String CORPO_OBRIGATORIO = "O corpo da requisição deve ser informado.";
+
+    @Inject
+    UsuarioService usuarioService;
+
+    @Inject
+    JsonWebToken jwt;
+
+    @GET
+    @Path("me")
+    @PermiteSenhaProvisoria
+    public UsuarioResponseDTO buscarMeuPerfil() {
+        return UsuarioResponseMapper.toResponse(usuarioService.buscarLogado(jwt.getName()));
+    }
+
+    @PUT
+    @Path("me")
+    public UsuarioResponseDTO atualizarMeuPerfil(@Valid @NotNull(message = CORPO_OBRIGATORIO) UsuarioUpdateDTO dto) {
+        return UsuarioResponseMapper.toResponse(usuarioService.atualizarPerfil(jwt.getName(), dto));
+    }
+
+    @PUT
+    @Path("me/modulos")
+    @RolesAllowed("PESSOAL")
+    public UsuarioResponseDTO atualizarMeusModulos(@Valid @NotNull(message = CORPO_OBRIGATORIO) ModulosUpdateDTO dto) {
+        return UsuarioResponseMapper.toResponse(usuarioService.atualizarModulos(jwt.getName(), dto));
+    }
+
+    // Os três abaixo invalidam os tokens antigos e devolvem um novo para esta sessão continuar.
+
+    @PUT
+    @Path("me/senha")
+    @PermiteSenhaProvisoria
+    public LoginResponseDTO alterarMinhaSenha(@Valid @NotNull(message = CORPO_OBRIGATORIO) SenhaUpdateDTO dto) {
+        return Tokens.emitir(usuarioService.alterarSenha(jwt.getName(), dto));
+    }
+
+    @PUT
+    @Path("me/email")
+    public LoginResponseDTO alterarMeuEmail(@Valid @NotNull(message = CORPO_OBRIGATORIO) EmailUpdateDTO dto) {
+        return Tokens.emitir(usuarioService.alterarEmail(jwt.getName(), dto));
+    }
+
+    @POST
+    @Path("me/encerrar-sessoes")
+    public LoginResponseDTO encerrarOutrasSessoes(@Valid @NotNull(message = CORPO_OBRIGATORIO) ConfirmacaoSenhaDTO dto) {
+        return Tokens.emitir(usuarioService.encerrarOutrasSessoes(jwt.getName(), dto));
+    }
+}
+ 
+package br.unitins.tp2.fincontrol.service;
+
+import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.Set;
+
+import br.unitins.tp2.fincontrol.dto.AdminUsuarioRequestDTO;
+import br.unitins.tp2.fincontrol.dto.AdminUsuarioUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.FichaUsuarioDTO;
+import br.unitins.tp2.fincontrol.exception.ResourceNotFoundException;
+import br.unitins.tp2.fincontrol.exception.ValidationException;
+import br.unitins.tp2.fincontrol.model.Modulo;
+import br.unitins.tp2.fincontrol.model.Role;
+import br.unitins.tp2.fincontrol.model.SituacaoUsuario;
+import br.unitins.tp2.fincontrol.model.Usuario;
+import br.unitins.tp2.fincontrol.repository.AuditoriaRepository;
+import br.unitins.tp2.fincontrol.repository.CategoriaRepository;
+import br.unitins.tp2.fincontrol.repository.ContaFinanceiraRepository;
+import br.unitins.tp2.fincontrol.repository.TransacaoRepository;
+import br.unitins.tp2.fincontrol.repository.UsuarioRepository;
+import br.unitins.tp2.fincontrol.security.Permissoes;
+import br.unitins.tp2.fincontrol.security.SenhaProvisoria;
+import br.unitins.tp2.fincontrol.validation.Documentos;
+import io.quarkus.elytron.security.common.BcryptUtil;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
+import io.quarkus.panache.common.Parameters;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.BadRequestException;
+
+// Gerenciamento de todos os usuários do sistema pelo SUPER_ADMIN.
+// Regras de segurança:
+//  - sempre existe pelo menos um SUPER_ADMIN ativo;
+//  - ninguém altera o próprio perfil nem se desativa/exclui;
+//  - o perfil alterna entre PESSOAL e SUPER_ADMIN (os dados financeiros continuam do usuário).
+@ApplicationScoped
+public class AdminUsuarioService {
+
+    @Inject
+    UsuarioRepository repository;
+
+    @Inject
+    TransacaoRepository transacaoRepository;
+
+    @Inject
+    CategoriaRepository categoriaRepository;
+
+    @Inject
+    ContaFinanceiraRepository contaRepository;
+
+    @Inject
+    AuditoriaRepository auditoriaRepository;
+
+    @Inject
+    DadosIniciais dadosIniciais;
+
+    @Inject
+    AuditoriaService auditoria;
+
+    // Conta pessoal sem login há este tempo "parou de usar" (painel e filtro da lista).
+    public static final int DIAS_SEM_ACESSO = 30;
+
+    // "busca" procura no nome e no e-mail; os demais filtros são opcionais.
+    public PanacheQuery<Usuario> pesquisar(String busca, Role role, Boolean ativo, SituacaoUsuario situacao) {
+        StringBuilder where = new StringBuilder("1 = 1");
+        Parameters params = new Parameters();
+        if (busca != null && !busca.isBlank()) {
+            where.append(" and (lower(u.nome) like :busca or lower(u.email) like :busca)");
+            params.and("busca", "%" + busca.trim().toLowerCase() + "%");
+        }
+        if (role != null) {
+            where.append(" and u.role = :role");
+            params.and("role", role);
+        }
+        if (ativo != null) {
+            where.append(" and u.ativo = :ativo");
+            params.and("ativo", ativo);
+        }
+        if (situacao == SituacaoUsuario.BLOQUEADO) {
+            where.append(" and u.bloqueadoAte > :agora");
+            params.and("agora", LocalDateTime.now());
+        } else if (situacao == SituacaoUsuario.SEM_ACESSO_30_DIAS) {
+            where.append(" and u.role = :pessoal and u.ativo = true and u.ultimoAcesso < :limite");
+            params.and("pessoal", Role.PESSOAL).and("limite", LocalDateTime.now().minusDays(DIAS_SEM_ACESSO));
+        } else if (situacao == SituacaoUsuario.SEM_LANCAMENTO) {
+            where.append(" and u.role = :pessoal and u.ativo = true"
+                    + " and not exists (select t.id from Transacao t where t.usuario = u)");
+            params.and("pessoal", Role.PESSOAL);
+        }
+        return repository.find("from Usuario u where " + where + " order by u.nome, u.id", params);
+    }
+
+    public Usuario buscar(Long id) {
+        Usuario usuario = repository.findById(id);
+        if (usuario == null) {
+            throw new ResourceNotFoundException("Usuário não encontrado.");
+        }
+        return usuario;
+    }
+
+    // Cadastro, acesso e quantidades; nenhum valor, saldo ou descrição de lançamento.
+    public FichaUsuarioDTO ficha(Long id) {
+        Usuario u = buscar(id);
+        return new FichaUsuarioDTO(u.getId(), u.getNome(), u.getEmail(), u.getTelefone(), u.getProfissao(),
+                u.getRole(), u.isAtivo(), u.getDataCadastro(), u.getUltimoAcesso(),
+                u.isBloqueado() ? u.getBloqueadoAte() : null, u.getTentativasLogin(), u.isTrocarSenha(),
+                transacaoRepository.count("usuario", u), contaRepository.count("usuario", u),
+                categoriaRepository.count("usuario", u));
+    }
+
+    @Transactional
+    public Usuario criar(AdminUsuarioRequestDTO dto, Usuario autor) {
+        String email = dto.email().trim().toLowerCase();
+        if (repository.findByEmail(email) != null) {
+            throw new BadRequestException("E-mail já cadastrado.");
+        }
+
+        Usuario usuario = new Usuario();
+        usuario.setEmail(email);
+        usuario.setPassword(BcryptUtil.bcryptHash(dto.password()));
+        usuario.setRole(dto.role());
+        aplicarDados(usuario, dto.nome(), dto.telefone(), dto.profissao(), dto.modulos());
+
+        repository.persist(usuario);
+        prepararContaPessoal(usuario);
+
+        auditoria.registrar(autor, "USUARIO_CRIADO", AuditoriaService.alvo(usuario), "Perfil " + usuario.getRole());
+        return usuario;
+    }
+
+    @Transactional
+    public Usuario atualizar(Long id, AdminUsuarioUpdateDTO dto, Usuario autor) {
+        Usuario usuario = buscar(id);
+        Role anterior = usuario.getRole();
+
+        if (dto.role() != anterior) {
+            exigirTrocaDePerfilPermitida(usuario, autor);
+            usuario.setRole(dto.role());
+        }
+
+        aplicarDados(usuario, dto.nome(), dto.telefone(), dto.profissao(), dto.modulos());
+        prepararContaPessoal(usuario);
+
+        auditoria.registrar(autor, anterior != usuario.getRole() ? "PERFIL_ALTERADO" : "USUARIO_ALTERADO",
+                AuditoriaService.alvo(usuario),
+                (anterior != usuario.getRole() ? "Perfil " + anterior + " → " + usuario.getRole() + "; " : "")
+                        + "módulos " + Permissoes.efetivos(usuario));
+        return usuario;
+    }
+
+    // Desativar corta o acesso na hora: o AcessoFilter recusa o token já emitido.
+    @Transactional
+    public Usuario alterarAtivo(Long id, boolean ativo, Usuario autor) {
+        Usuario usuario = buscar(id);
+        if (!ativo) {
+            exigirOutroUsuario(usuario, autor, "desativar");
+            exigirOutroSuperAdminAtivo(usuario);
+        }
+        usuario.setAtivo(ativo);
+        auditoria.registrar(autor, ativo ? "USUARIO_ATIVADO" : "USUARIO_DESATIVADO", AuditoriaService.alvo(usuario), null);
+        return usuario;
+    }
+
+    // Libera a conta bloqueada por senhas erradas: zera as tentativas e o bloqueio.
+    @Transactional
+    public Usuario desbloquear(Long id, Usuario autor) {
+        Usuario usuario = buscar(id);
+        if (!usuario.isBloqueado() && usuario.getTentativasLogin() == 0) {
+            throw ValidationException.of("usuario", "Esta conta não está bloqueada.");
+        }
+        usuario.setBloqueadoAte(null);
+        usuario.setTentativasLogin(0);
+        auditoria.registrar(autor, "CONTA_DESBLOQUEADA", AuditoriaService.alvo(usuario), null);
+        return usuario;
+    }
+
+    // Derruba todas as sessões abertas do usuário: os tokens já emitidos deixam de valer.
+    @Transactional
+    public Usuario encerrarSessoes(Long id, Usuario autor) {
+        Usuario usuario = buscar(id);
+        exigirOutraConta(usuario, autor, "Para encerrar as suas sessões, use Meu perfil.");
+        usuario.setVersaoSessao(usuario.getVersaoSessao() + 1);
+        auditoria.registrar(autor, "SESSOES_ENCERRADAS", AuditoriaService.alvo(usuario), "Pelo administrador");
+        return usuario;
+    }
+
+    // Gera uma senha provisória (devolvida só nesta chamada), encerra as sessões, tira o
+    // bloqueio e obriga a troca no próximo login. A auditoria registra o fato, nunca a senha.
+    @Transactional
+    public String gerarSenhaProvisoria(Long id, Usuario autor) {
+        Usuario usuario = buscar(id);
+        exigirOutraConta(usuario, autor, "Para trocar a sua senha, use Meu perfil.");
+        String senha = SenhaProvisoria.gerar();
+        usuario.setPassword(BcryptUtil.bcryptHash(senha));
+        usuario.setTrocarSenha(true);
+        usuario.setBloqueadoAte(null);
+        usuario.setTentativasLogin(0);
+        usuario.setVersaoSessao(usuario.getVersaoSessao() + 1);
+        auditoria.registrar(autor, "SENHA_PROVISORIA_GERADA", AuditoriaService.alvo(usuario),
+                "Troca obrigatória no próximo login");
+        return senha;
+    }
+
+    // Só exclui quem nunca registrou nada; quem já tem histórico deve ser desativado.
+    @Transactional
+    public void excluir(Long id, Usuario autor) {
+        Usuario usuario = buscar(id);
+        exigirOutroUsuario(usuario, autor, "excluir");
+        exigirOutroSuperAdminAtivo(usuario);
+
+        if (temHistorico(usuario)) {
+            throw ValidationException.of("usuario",
+                    "Este usuário já tem histórico (lançamentos ou ações registradas na auditoria). "
+                            + "Desative-o para remover o acesso sem perder o histórico.");
+        }
+
+        auditoria.registrar(autor, "USUARIO_EXCLUIDO", AuditoriaService.alvo(usuario), "Perfil " + usuario.getRole());
+        // As categorias e a conta iniciais (sem lançamentos) vão junto com o usuário.
+        categoriaRepository.delete("usuario", usuario);
+        contaRepository.delete("usuario", usuario);
+        repository.delete(usuario);
+    }
+
+    // Histórico = lançamentos do usuário ou ações dele registradas na auditoria.
+    // As categorias e a conta criadas no cadastro não contam.
+    public boolean temHistorico(Usuario usuario) {
+        return transacaoRepository.count("usuario", usuario) > 0
+                || auditoriaRepository.count("autorId", usuario.getId()) > 0;
+    }
+
+    // Conta pessoal precisa das categorias e da Carteira para lançar (ex.: admin rebaixado a PESSOAL).
+    private void prepararContaPessoal(Usuario usuario) {
+        if (usuario.getRole() == Role.PESSOAL && contaRepository.count("usuario", usuario) == 0) {
+            dadosIniciais.criar(usuario);
+        }
+    }
+
+    private void aplicarDados(Usuario usuario, String nome, String telefone, String profissao,
+            Set<Modulo> modulos) {
+        usuario.setNome(nome.trim());
+        usuario.setTelefone(Documentos.soDigitos(telefone));
+
+        if (usuario.getRole() == Role.PESSOAL) {
+            if (profissao == null || profissao.isBlank()) {
+                throw ValidationException.of("profissao", "A profissão deve ser informada na conta pessoal.");
+            }
+            usuario.setProfissao(profissao.trim());
+            usuario.setModulos(modulos == null
+                    ? (usuario.getModulos().isEmpty() ? Permissoes.todos() : usuario.getModulos())
+                    : Permissoes.escolhidos(modulos));
+        } else {
+            // O administrador tem os módulos pelo perfil.
+            usuario.setModulos(EnumSet.noneOf(Modulo.class));
+        }
+    }
+
+    private void exigirTrocaDePerfilPermitida(Usuario usuario, Usuario autor) {
+        if (usuario.getId().equals(autor.getId())) {
+            throw ValidationException.of("role", "Você não pode alterar o seu próprio perfil de acesso.");
+        }
+        if (usuario.getRole() == Role.SUPER_ADMIN) {
+            exigirOutroSuperAdminAtivo(usuario);
+        }
+    }
+
+    private void exigirOutroUsuario(Usuario usuario, Usuario autor, String acao) {
+        if (usuario.getId().equals(autor.getId())) {
+            throw ValidationException.of("usuario", "Você não pode " + acao + " o seu próprio usuário.");
+        }
+    }
+
+    private void exigirOutraConta(Usuario usuario, Usuario autor, String mensagem) {
+        if (usuario.getId().equals(autor.getId())) {
+            throw ValidationException.of("usuario", mensagem);
+        }
+    }
+
+    // Garante pelo menos um administrador do FinControl ativo.
+    private void exigirOutroSuperAdminAtivo(Usuario usuario) {
+        if (usuario.getRole() != Role.SUPER_ADMIN || !usuario.isAtivo()) {
+            return;
+        }
+        long outrosAtivos = repository.count("role = ?1 and ativo = true and id <> ?2", Role.SUPER_ADMIN, usuario.getId());
+        if (outrosAtivos == 0) {
+            throw ValidationException.of("usuario", "O sistema precisa de pelo menos um administrador ativo.");
+        }
+    }
+}
+ 
+package br.unitins.tp2.fincontrol.service;
+
+import br.unitins.tp2.fincontrol.dto.ConfirmacaoSenhaDTO;
+import br.unitins.tp2.fincontrol.dto.EmailUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.ModulosUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.RegisterRequestDTO;
+import br.unitins.tp2.fincontrol.dto.SenhaUpdateDTO;
+import br.unitins.tp2.fincontrol.dto.UsuarioUpdateDTO;
+import br.unitins.tp2.fincontrol.exception.ValidationException;
+import br.unitins.tp2.fincontrol.model.Role;
+import br.unitins.tp2.fincontrol.model.Usuario;
+import br.unitins.tp2.fincontrol.repository.UsuarioRepository;
+import br.unitins.tp2.fincontrol.security.ControleDeSenha;
+import br.unitins.tp2.fincontrol.security.Permissoes;
+import br.unitins.tp2.fincontrol.validation.Documentos;
+import io.quarkus.elytron.security.common.BcryptUtil;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotAuthorizedException;
+import br.unitins.tp2.fincontrol.model.Assinatura;
+import br.unitins.tp2.fincontrol.model.Plano;
+import br.unitins.tp2.fincontrol.model.StatusAssinatura;
+import br.unitins.tp2.fincontrol.repository.AssinaturaRepository;
+import br.unitins.tp2.fincontrol.repository.PlanoRepository;
+
+
+@ApplicationScoped
+public class UsuarioService {
+
+    @Inject
+    UsuarioRepository repository;
+
+    @Inject
+    DadosIniciais dadosIniciais;
+
+    @Inject
+    ControleDeSenha controleDeSenha;
+
+    @Inject
+    AuditoriaService auditoria;
+
+    @Inject
+    PlanoRepository planoRepository;
+
+    @Inject
+    AssinaturaRepository assinaturaRepository;
+
+    // A conta pessoal já sai pronta para usar: todos os módulos, as categorias padrão e a Carteira.
+    @Transactional
+    public Usuario criar(RegisterRequestDTO dto) {
+        String email = normalizarEmail(dto.email());
+
+        if (repository.findByEmail(email) != null) {
+            throw new BadRequestException("E-mail já cadastrado.");
+        }
+
+        Usuario usuario = new Usuario();
+        usuario.setEmail(email);
+        usuario.setNome(dto.nome().trim());
+        usuario.setTelefone(Documentos.soDigitos(dto.telefone()));
+        usuario.setPassword(BcryptUtil.bcryptHash(dto.password()));
+
+        usuario.setRole(Role.PESSOAL);
+        usuario.setProfissao(dto.profissao().trim());
+        usuario.setModulos(Permissoes.todos());
+
+        repository.persist(usuario);
+        dadosIniciais.criar(usuario);
+        // Auto-assign plano Free ao criar usuário
+        Plano planoFree = planoRepository.find("lower(nome) = ?1", "free").firstResult();
+        if (planoFree != null) {
+            Assinatura assinatura = new Assinatura();
+            assinatura.setUsuario(usuario);
+            assinatura.setPlano(planoFree);
+            assinatura.setStatus(StatusAssinatura.ATIVA);
+            assinaturaRepository.persist(assinatura);
+        }
+
+        return usuario;
+    }
+
+    // Mesma mensagem para e-mail inexistente e senha errada: não revela quem tem conta.
+    // Depois de várias senhas erradas seguidas a conta fica bloqueada por alguns minutos (429).
+    public Usuario autenticar(String email, String password) {
+        Usuario usuario = repository.findByEmail(email);
+
+        if (usuario == null || !controleDeSenha.conferir(usuario, password)) {
+            // O 1º argumento é a mensagem; o 2º vira o cabeçalho WWW-Authenticate.
+            throw new NotAuthorizedException("Credenciais inválidas.", "Bearer");
+        }
+
+        String bloqueio = Permissoes.motivoBloqueio(usuario);
+        if (bloqueio != null) {
+            throw new NotAuthorizedException(bloqueio, "Bearer");
+        }
+
+        return usuario;
+    }
+
+    @Transactional
+    public void registrarAcesso(Usuario usuario) {
+        repository.findById(usuario.getId()).setUltimoAcesso(java.time.LocalDateTime.now());
+    }
+
+    public Usuario buscarPorEmail(String email) {
+        return repository.findByEmail(email);
+    }
+
+    // Usuário dono do token (upn). Se a conta não existe mais ou foi desativada,
+    // o token deixa de valer: 401.
+    public Usuario buscarLogado(String email) {
+        Usuario usuario = repository.findByEmail(email);
+
+        if (usuario == null) {
+            throw new NotAuthorizedException("Usuário do token não encontrado.", "Bearer");
+        }
+        String bloqueio = Permissoes.motivoBloqueio(usuario);
+        if (bloqueio != null) {
+            throw new NotAuthorizedException(bloqueio, "Bearer");
+        }
+
+        return usuario;
+    }
+
+    // ---------------------------------------------------------- a própria conta
+    // Tudo que mexe em dados pessoais ou credenciais pede a senha atual de novo.
+
+    @Transactional
+    public Usuario atualizarPerfil(String email, UsuarioUpdateDTO dto) {
+        Usuario usuario = buscarLogado(email);
+        exigirSenhaAtual(usuario, dto.senhaAtual());
+
+        if (usuario.getRole() == Role.PESSOAL && (dto.profissao() == null || dto.profissao().isBlank())) {
+            throw ValidationException.of("profissao", "A profissão deve ser informada na conta pessoal.");
+        }
+
+        usuario.setNome(dto.nome().trim());
+        usuario.setTelefone(Documentos.soDigitos(dto.telefone()));
+        if (usuario.getRole() == Role.PESSOAL) {
+            usuario.setProfissao(dto.profissao().trim());
+        }
+
+        auditoria.registrar(usuario, "DADOS_PESSOAIS_ALTERADOS", AuditoriaService.alvo(usuario), null);
+        return usuario;
+    }
+
+    // Funcionalidades da conta pessoal: preferência de uso, não dado pessoal (sem senha).
+    @Transactional
+    public Usuario atualizarModulos(String email, ModulosUpdateDTO dto) {
+        Usuario usuario = buscarLogado(email);
+        if (usuario.getRole() != Role.PESSOAL) {
+            throw new ForbiddenException("Só a conta pessoal escolhe as próprias funcionalidades.");
+        }
+        usuario.setModulos(Permissoes.escolhidos(dto.modulos()));
+        return usuario;
+    }
+
+    // Troca a senha e encerra as outras sessões (quem chamou recebe um token novo).
+    @Transactional
+    public Usuario alterarSenha(String email, SenhaUpdateDTO dto) {
+        Usuario usuario = buscarLogado(email);
+        exigirSenhaAtual(usuario, dto.senhaAtual());
+
+        if (BcryptUtil.matches(dto.novaSenha(), usuario.getPassword())) {
+            throw ValidationException.of("novaSenha", "A nova senha deve ser diferente da atual.");
+        }
+
+        usuario.setPassword(BcryptUtil.bcryptHash(dto.novaSenha()));
+        usuario.setTrocarSenha(false);
+        encerrarSessoes(usuario);
+        auditoria.registrar(usuario, "SENHA_ALTERADA", AuditoriaService.alvo(usuario), null);
+        return usuario;
+    }
+
+    // Troca o e-mail de acesso; o token antigo (com o e-mail velho) deixa de valer.
+    @Transactional
+    public Usuario alterarEmail(String email, EmailUpdateDTO dto) {
+        Usuario usuario = buscarLogado(email);
+        exigirSenhaAtual(usuario, dto.senhaAtual());
+
+        String novo = normalizarEmail(dto.novoEmail());
+        if (novo.equals(usuario.getEmail())) {
+            throw ValidationException.of("novoEmail", "Este já é o seu e-mail de acesso.");
+        }
+        if (repository.findByEmail(novo) != null) {
+            throw ValidationException.of("novoEmail", "E-mail já cadastrado.");
+        }
+
+        String anterior = usuario.getEmail();
+        usuario.setEmail(novo);
+        encerrarSessoes(usuario);
+        auditoria.registrar(usuario, "EMAIL_ALTERADO", AuditoriaService.alvo(usuario), "Antes: " + anterior);
+        return usuario;
+    }
+
+    // "Sair de todos os dispositivos": invalida todos os tokens emitidos até agora.
+    @Transactional
+    public Usuario encerrarOutrasSessoes(String email, ConfirmacaoSenhaDTO dto) {
+        Usuario usuario = buscarLogado(email);
+        exigirSenhaAtual(usuario, dto.senhaAtual());
+        encerrarSessoes(usuario);
+        auditoria.registrar(usuario, "SESSOES_ENCERRADAS", AuditoriaService.alvo(usuario), null);
+        return usuario;
+    }
+
+    private void exigirSenhaAtual(Usuario usuario, String senha) {
+        if (!controleDeSenha.conferir(usuario, senha)) {
+            throw ValidationException.of("senhaAtual", "Senha atual incorreta.");
+        }
+    }
+
+    // Os tokens em uso ficam com a versão antiga; o token novo (emitido depois) leva a atual.
+    private static void encerrarSessoes(Usuario usuario) {
+        usuario.setVersaoSessao(usuario.getVersaoSessao() + 1);
+    }
+
+    private String normalizarEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase();
+    }
+}
+ 
+@if (carregando()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (usuario(); as u) {
+  <div class="layout">
+    <!-- Cartão de identidade -->
+    <aside class="fc-card identidade">
+      <div class="capa"></div>
+      <span class="avatar">{{ iniciais() }}</span>
+      <h1>{{ u.nome }}</h1>
+      <p class="email">{{ u.email }}</p>
+      <span class="chip" [class.purple]="u.role !== 'PESSOAL'" [class.green]="u.role === 'PESSOAL'">
+        {{ rotulosRole[u.role] }}
+      </span>
+
+      <ul class="fatos">
+        @if (u.profissao) {
+          <li><mat-icon>work_outline</mat-icon><span>{{ u.profissao }}</span></li>
+        }
+        @if (u.telefone) {
+          <li><mat-icon>call</mat-icon><span>{{ formatarTelefone(u.telefone) }}</span></li>
+        }
+        @if (u.dataCadastro) {
+          <li><mat-icon>event</mat-icon><span>No FinControl desde {{ u.dataCadastro | date: 'dd/MM/yyyy' }}</span></li>
+        }
+      </ul>
+    </aside>
+
+    <div class="coluna">
+      <!-- Dados pessoais -->
+      <section class="fc-card">
+        <h2 class="fc-card-title"><mat-icon>badge</mat-icon> Dados pessoais</h2>
+        <form [formGroup]="form" (ngSubmit)="salvar()" novalidate>
+          <div class="form-grid">
+            <div class="campo full" [class.invalido]="invalido('nome')">
+              <label for="nome">Nome</label>
+              <input id="nome" formControlName="nome" autocomplete="name" />
+              @if (invalido('nome')) {
+                <span class="erro">Informe o nome (até 100 caracteres).</span>
+              }
+            </div>
+
+            <div class="campo">
+              <label for="email">E-mail de acesso</label>
+              <input id="email" [value]="u.email" disabled />
+              <span class="ajuda">Usado para entrar; para trocar, veja <strong>Segurança da conta</strong>.</span>
+            </div>
+
+            <div class="campo" [class.invalido]="invalido('telefone')">
+              <label for="telefone">Telefone</label>
+              <input id="telefone" type="tel" formControlName="telefone" appMascara="telefone" placeholder="(63) 99999-0000" />
+              @if (invalido('telefone')) {
+                <span class="erro">Informe o telefone com DDD.</span>
+              }
+            </div>
+
+            @if (pessoal()) {
+              <div class="campo full" [class.invalido]="invalido('profissao')">
+                <label for="profissao">Profissão</label>
+                <input id="profissao" formControlName="profissao" />
+                @if (invalido('profissao')) {
+                  <span class="erro">Informe sua profissão.</span>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="form-actions">
+            <button mat-flat-button class="btn-primario" type="submit" [disabled]="salvando() || form.pristine">
+              <mat-icon>check</mat-icon> Salvar alterações
+            </button>
+            <span class="nota-senha"><mat-icon>lock</mat-icon> Pediremos a sua senha para confirmar.</span>
+          </div>
+        </form>
+      </section>
+
+      <!-- Segurança da conta -->
+      <section class="fc-card" id="seguranca">
+        <h2 class="fc-card-title"><mat-icon>shield</mat-icon> Segurança da conta</h2>
+
+        <!-- Senha -->
+        <form class="bloco" [formGroup]="formSenha" (ngSubmit)="alterarSenha()" novalidate>
+          <h3>Alterar senha</h3>
+          <p class="texto">Ao trocar a senha, as sessões abertas em outros aparelhos são encerradas.</p>
+          <div class="form-grid">
+            <div class="campo full" [class.invalido]="invalidoSenha('senhaAtual')">
+              <label for="senhaAtual">Senha atual</label>
+              <input id="senhaAtual" [type]="mostrarSenhas() ? 'text' : 'password'" formControlName="senhaAtual" autocomplete="current-password" />
+              @if (invalidoSenha('senhaAtual')) {
+                <span class="erro">Informe a senha atual.</span>
+              }
+            </div>
+            <div class="campo" [class.invalido]="invalidoSenha('novaSenha')">
+              <label for="novaSenha">Nova senha</label>
+              <input id="novaSenha" [type]="mostrarSenhas() ? 'text' : 'password'" formControlName="novaSenha" autocomplete="new-password" />
+            </div>
+            <div class="campo" [class.invalido]="invalidoSenha('confirmacaoSenha')">
+              <label for="confirmacaoSenha">Confirmar nova senha</label>
+              <input id="confirmacaoSenha" [type]="mostrarSenhas() ? 'text' : 'password'" formControlName="confirmacaoSenha" autocomplete="new-password" />
+              @if (formSenha.hasError('senhasDiferentes') && formSenha.controls.confirmacaoSenha.touched) {
+                <span class="erro">As senhas não são iguais.</span>
+              }
+            </div>
+          </div>
+          <app-requisitos-senha [senha]="novaSenha()" [confirmacao]="confirmacao()" />
+          <div class="form-actions">
+            <button mat-flat-button class="btn-primario" type="submit" [disabled]="trocandoSenha()">
+              <mat-icon>key</mat-icon> Alterar senha
+            </button>
+            <button type="button" class="link-acao" (click)="mostrarSenhas.set(!mostrarSenhas())">
+              <mat-icon>{{ mostrarSenhas() ? 'visibility_off' : 'visibility' }}</mat-icon>
+              {{ mostrarSenhas() ? 'Ocultar senhas' : 'Mostrar senhas' }}
+            </button>
+          </div>
+        </form>
+
+        <!-- E-mail -->
+        <div class="bloco">
+          <h3>E-mail de acesso</h3>
+          <p class="texto">Hoje você entra com <strong>{{ u.email }}</strong>.</p>
+          @if (editandoEmail()) {
+            <form [formGroup]="formEmail" (ngSubmit)="alterarEmail()" novalidate>
+              <div class="campo" [class.invalido]="formEmail.controls.novoEmail.invalid && formEmail.controls.novoEmail.touched">
+                <label for="novoEmail">Novo e-mail</label>
+                <input id="novoEmail" type="email" formControlName="novoEmail" autocomplete="email" />
+                @if (formEmail.controls.novoEmail.invalid && formEmail.controls.novoEmail.touched) {
+                  <span class="erro">Informe um e-mail válido.</span>
+                }
+              </div>
+              <div class="form-actions">
+                <button mat-flat-button class="btn-primario" type="submit" [disabled]="trocandoEmail()">
+                  <mat-icon>check</mat-icon> Alterar e-mail
+                </button>
+                <button mat-button type="button" (click)="editandoEmail.set(false); formEmail.reset()">Cancelar</button>
+              </div>
+            </form>
+          } @else {
+            <button mat-stroked-button type="button" (click)="editandoEmail.set(true)"><mat-icon>alternate_email</mat-icon> Alterar e-mail</button>
+          }
+        </div>
+
+        <!-- Sessões -->
+        <div class="bloco">
+          <h3>Sessões abertas</h3>
+          <p class="texto">
+            Esqueceu a conta aberta em outro computador ou perdeu o celular? Encerre as outras sessões; esta continua aberta.
+            Por segurança, a sessão também expira sozinha depois de 1 hora, e a conta é bloqueada por 15 minutos após 5 senhas erradas seguidas.
+          </p>
+          <button mat-stroked-button type="button" (click)="encerrarOutrasSessoes()" [disabled]="encerrando()">
+            <mat-icon>devices</mat-icon> Sair de todos os outros aparelhos
+          </button>
+        </div>
+      </section>
+
+      <!-- O que a pessoa acessa -->
+      <section class="fc-card">
+        <h2 class="fc-card-title"><mat-icon>verified_user</mat-icon> Seu acesso</h2>
+        @if (u.role === 'SUPER_ADMIN') {
+          <p class="texto">Você administra o FinControl: usuários, transações (só consulta), categorias padrão e auditoria.</p>
+          <a mat-stroked-button routerLink="/admin/painel"><mat-icon>space_dashboard</mat-icon> Ir para o painel</a>
+        } @else {
+          <div class="acessos">
+            @for (a of acessos(); track a.rotulo) {
+              <span class="acesso"><mat-icon>{{ a.icone }}</mat-icon>{{ a.rotulo }}</span>
+            } @empty {
+              <p class="texto">Nenhuma funcionalidade liberada ainda.</p>
+            }
+          </div>
+          <a mat-stroked-button routerLink="/configuracoes"><mat-icon>tune</mat-icon> Escolher funcionalidades</a>
+        }
+      </section>
+    </div>
+  </div>
+}
+ 
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable, signal } from '@angular/core';
+import { Observable, of, tap } from 'rxjs';
+import { API_URL } from '../api';
+import { Modulo, Usuario, UsuarioUpdate } from '../../models/usuario.model';
+
+@Injectable({ providedIn: 'root' })
+export class UsuarioService {
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = `${API_URL}/usuarios/me`;
+
+  // Perfil do usuário logado (perfil e módulos), compartilhado com guards, menu e telas.
+  readonly perfil = signal<Usuario | null>(null);
+
+  carregarPerfil(): Observable<Usuario> {
+    return this.http.get<Usuario>(this.apiUrl).pipe(tap((u) => this.perfil.set(u)));
+  }
+
+  // Usa o perfil já carregado; só vai ao back na primeira vez (ou depois de limpar).
+  garantirPerfil(): Observable<Usuario> {
+    const atual = this.perfil();
+    return atual ? of(atual) : this.carregarPerfil();
+  }
+
+  atualizarPerfil(dados: UsuarioUpdate): Observable<Usuario> {
+    return this.http.put<Usuario>(this.apiUrl, dados).pipe(tap((u) => this.perfil.set(u)));
+  }
+
+  // Funcionalidades da conta pessoal (não pede senha: é preferência, não dado pessoal).
+  atualizarModulos(modulos: Modulo[]): Observable<Usuario> {
+    return this.http.put<Usuario>(`${this.apiUrl}/modulos`, { modulos }).pipe(tap((u) => this.perfil.set(u)));
+  }
+
+  limpar(): void {
+    this.perfil.set(null);
+  }
+}
+ 

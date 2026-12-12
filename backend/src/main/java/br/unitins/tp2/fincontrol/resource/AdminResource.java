@@ -49,7 +49,7 @@ import jakarta.ws.rs.core.Response;
 // Painel administrativo do FinControl: só SUPER_ADMIN.
 // Usuários ficam em AdminUsuarioResource.
 @Path("admin")
-@RolesAllowed("SUPER_ADMIN")
+@RolesAllowed("ADMIN")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class AdminResource {

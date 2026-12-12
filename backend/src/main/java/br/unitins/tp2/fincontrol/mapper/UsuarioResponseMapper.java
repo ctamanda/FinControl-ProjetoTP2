@@ -27,7 +27,8 @@ public final class UsuarioResponseMapper {
                 usuario.getUltimoAcesso(),
                 usuario.isBloqueado() ? usuario.getBloqueadoAte() : null,
                 usuario.isTrocarSenha(),
-                plano
+                plano,
+                usuario.getUrlFotoPerfil()
         );
     }
 }

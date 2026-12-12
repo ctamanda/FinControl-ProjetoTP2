@@ -7,7 +7,15 @@
     <!-- Cartão de identidade -->
     <aside class="fc-card identidade">
       <div class="capa"></div>
-      <span class="avatar">{{ iniciais() }}</span>
+      @if (fotoUrl(); as url) {
+        <img class="avatar" [src]="url" alt="Foto de perfil" />
+      } @else {
+        <span class="avatar">{{ iniciais() }}</span>
+      }
+      <input type="file" accept="image/*" (change)="onSelecionarFoto($event)" #fileInput style="display: none;" />
+      <button mat-stroked-button type="button" (click)="fileInput.click()">
+        <mat-icon>camera_alt</mat-icon> Alterar foto
+      </button>
       <h1>{{ u.nome }}</h1>
       <p class="email">{{ u.email }}</p>
       <span class="chip" [class.purple]="u.role !== 'PESSOAL'" [class.green]="u.role === 'PESSOAL'">

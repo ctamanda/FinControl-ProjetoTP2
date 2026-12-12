@@ -48,6 +48,7 @@ export interface Usuario {
   id: number;
   email: string;
   nome: string;
+  urlFotoPerfil?: string | null;
   telefone: string | null;
   profissao: string | null;
   role: Role;

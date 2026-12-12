@@ -11,6 +11,7 @@ export class UsuarioService {
 
   // Perfil do usuário logado (perfil e módulos), compartilhado com guards, menu e telas.
   readonly perfil = signal<Usuario | null>(null);
+  readonly fotoVersao = signal(Date.now());
 
   carregarPerfil(): Observable<Usuario> {
     return this.http.get<Usuario>(this.apiUrl).pipe(tap((u) => this.perfil.set(u)));
@@ -29,6 +30,17 @@ export class UsuarioService {
   // Funcionalidades da conta pessoal (não pede senha: é preferência, não dado pessoal).
   atualizarModulos(modulos: Modulo[]): Observable<Usuario> {
     return this.http.put<Usuario>(`${this.apiUrl}/modulos`, { modulos }).pipe(tap((u) => this.perfil.set(u)));
+  }
+
+  uploadFotoPerfil(arquivo: File): Observable<Usuario> {
+    const formData = new FormData();
+    formData.append('file', arquivo);
+    return this.http.post<Usuario>(`${API_URL}/usuarios/perfil/foto`, formData).pipe(
+      tap((u) => {
+        this.perfil.set(u);
+        this.fotoVersao.set(Date.now());
+      }),
+    );
   }
 
   limpar(): void {

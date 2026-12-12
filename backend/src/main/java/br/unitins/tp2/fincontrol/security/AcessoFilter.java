@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
+import br.unitins.tp2.fincontrol.model.Role;
 import br.unitins.tp2.fincontrol.model.Usuario;
 import br.unitins.tp2.fincontrol.repository.UsuarioRepository;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -63,8 +64,8 @@ public class AcessoFilter implements ContainerRequestFilter {
         if (bloqueio != null) {
             throw new NotAuthorizedException(bloqueio, "Bearer");
         }
-        // O perfil vai no token: se mudou depois do login (ex.: admin rebaixado), o token antigo deixa de valer.
-        if (!identity.hasRole(usuario.getRole().name())) {
+        // O perfil vai no token: aceita tanto os nomes do banco (SUPER_ADMIN/PESSOAL) quanto os do Keycloak (ADMIN/CLIENTE).
+        if (!possuiRoleCompativel(usuario.getRole())) {
             throw new NotAuthorizedException("Seu perfil de acesso mudou. Entre novamente.", "Bearer");
         }
         // Senha/e-mail trocados ou "sair de todos os dispositivos": tokens da versão anterior não valem.
@@ -88,5 +89,15 @@ public class AcessoFilter implements ContainerRequestFilter {
         if (requer != null && !Permissoes.temAlgum(usuario, requer.value())) {
             throw new ForbiddenException("Você não tem acesso a esta funcionalidade.");
         }
+    }
+
+    private boolean possuiRoleCompativel(Role role) {
+        if (identity.hasRole(role.name())) {
+            return true;
+        }
+        return switch (role) {
+            case SUPER_ADMIN -> identity.hasRole("ADMIN");
+            case PESSOAL -> identity.hasRole("CLIENTE");
+        };
     }
 }

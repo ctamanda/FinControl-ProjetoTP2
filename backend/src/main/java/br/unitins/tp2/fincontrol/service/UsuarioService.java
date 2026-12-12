@@ -1,5 +1,7 @@
 package br.unitins.tp2.fincontrol.service;
 
+import java.io.InputStream;
+
 import br.unitins.tp2.fincontrol.dto.ConfirmacaoSenhaDTO;
 import br.unitins.tp2.fincontrol.dto.EmailUpdateDTO;
 import br.unitins.tp2.fincontrol.dto.ModulosUpdateDTO;
@@ -47,6 +49,9 @@ public class UsuarioService {
 
     @Inject
     AssinaturaRepository assinaturaRepository;
+
+    @Inject
+    S3Service s3Service;
 
     // A conta pessoal já sai pronta para usar: todos os módulos, as categorias padrão e a Carteira.
     @Transactional
@@ -144,6 +149,14 @@ public class UsuarioService {
         }
 
         auditoria.registrar(usuario, "DADOS_PESSOAIS_ALTERADOS", AuditoriaService.alvo(usuario), null);
+        return usuario;
+    }
+
+    @Transactional
+    public Usuario atualizarFotoPerfil(String email, InputStream foto) {
+        Usuario usuario = buscarLogado(email);
+        s3Service.uploadFotoPerfil(foto, usuario.getEmail());
+        usuario.setUrlFotoPerfil(s3Service.getUrlFoto(usuario.getEmail()));
         return usuario;
     }
 
