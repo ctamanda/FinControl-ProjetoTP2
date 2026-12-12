@@ -6,7 +6,6 @@ import java.time.YearMonth;
 
 import br.unitins.tp2.fincontrol.dto.MetricasSaasResponseDTO;
 import br.unitins.tp2.fincontrol.repository.AssinaturaRepository;
-import br.unitins.tp2.fincontrol.repository.UsuarioRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
@@ -16,28 +15,21 @@ public class MetricasSaasServiceImpl implements MetricasSaasService {
     @Inject
     AssinaturaRepository assinaturaRepository;
 
-    @Inject
-    UsuarioRepository usuarioRepository;
-
     @Override
-    public MetricasSaasResponseDTO calcularMetricas() {
-        BigDecimal mrr = assinaturaRepository.calcularMrr();
+    public MetricasSaasResponseDTO calcularMetricas(YearMonth mes) {
+        LocalDate inicioMes = mes.atDay(1);
+        LocalDate fimMes = mes.atEndOfMonth();
+        BigDecimal mrr = assinaturaRepository.calcularMrr(inicioMes, fimMes);
 
-        long totalUsuariosPro = assinaturaRepository.countAtivasPorNomePlano("Pro");
-        long totalUsuariosFree = assinaturaRepository.countAtivasPorNomePlano("Free");
+        long totalUsuariosPro = assinaturaRepository.countVigentesPorNomePlano("Pro", inicioMes, fimMes);
+        long totalUsuariosFree = assinaturaRepository.countVigentesPorNomePlano("Free", inicioMes, fimMes);
 
-        long contasPessoaisAtivas = usuarioRepository.count("role = ?1 and ativo = true", br.unitins.tp2.fincontrol.model.Role.PESSOAL);
-        if (contasPessoaisAtivas == 0) {
-            contasPessoaisAtivas = totalUsuariosPro + totalUsuariosFree;
-        }
+        long contasComAssinaturaNoMes = totalUsuariosPro + totalUsuariosFree;
 
-        double taxaConversao = contasPessoaisAtivas > 0
-                ? ((double) totalUsuariosPro / contasPessoaisAtivas) * 100.0
+        double taxaConversao = contasComAssinaturaNoMes > 0
+                ? ((double) totalUsuariosPro / contasComAssinaturaNoMes) * 100.0
                 : 0.0;
 
-        YearMonth mesAtual = YearMonth.now();
-        LocalDate inicioMes = mesAtual.atDay(1);
-        LocalDate fimMes = mesAtual.atEndOfMonth();
         long churn = assinaturaRepository.countCanceladasNoMes(inicioMes, fimMes);
         long novasNoMes = assinaturaRepository.countNovasProNoMes(inicioMes, fimMes);
 

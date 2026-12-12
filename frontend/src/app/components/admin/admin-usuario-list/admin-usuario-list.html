@@ -59,6 +59,19 @@
         </td>
       </ng-container>
 
+      <ng-container matColumnDef="plano">
+        <th mat-header-cell *matHeaderCellDef>Plano</th>
+        <td mat-cell *matCellDef="let u">
+          @if (u.role === 'PESSOAL') {
+            <span class="chip" [class.purple]="u.plano === 'Pro'" [class.green]="u.plano !== 'Pro'">
+              {{ u.plano || 'Free' }}
+            </span>
+          } @else {
+            <span class="meta">—</span>
+          }
+        </td>
+      </ng-container>
+
 
       <ng-container matColumnDef="situacao">
         <th mat-header-cell *matHeaderCellDef>Situação</th>
@@ -115,7 +128,10 @@
   @if (!carregando() && total() === 0) {
     <div class="estado-vazio">
       <mat-icon>person_search</mat-icon>
-      <p>Nenhum usuário encontrado.</p>
+      <p>{{ filtro() === 'PRO' ? 'Nenhum assinante Pro encontrado.' : 'Nenhum usuário encontrado.' }}</p>
+      @if (filtro() === 'PRO') {
+        <button type="button" class="link" (click)="filtrar('TODOS')">Ver todos os usuários</button>
+      }
     </div>
   }
 

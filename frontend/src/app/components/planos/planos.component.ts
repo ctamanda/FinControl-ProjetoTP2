@@ -75,6 +75,34 @@ export class PlanosComponent implements OnInit {
 
     this.fazendoUpgrade.set(true);
 
+    if (plano.nome.toLowerCase() === 'pro') {
+      this.assinaturaService.iniciarCheckout().subscribe({
+        next: ({ init_point }) => {
+          if (!init_point) {
+            this.fazendoUpgrade.set(false);
+            this.snackBar.open('Não foi possível iniciar o pagamento.', 'Fechar', {
+              duration: 5000,
+              horizontalPosition: 'center',
+              verticalPosition: 'bottom',
+            });
+            return;
+          }
+
+          window.location.href = init_point;
+        },
+        error: (err) => {
+          this.fazendoUpgrade.set(false);
+          const msg = mensagemDeErro(err, 'Não foi possível iniciar o pagamento.');
+          this.snackBar.open(msg, 'Fechar', {
+            duration: 5000,
+            horizontalPosition: 'center',
+            verticalPosition: 'bottom',
+          });
+        },
+      });
+      return;
+    }
+
     this.assinaturaService.fazerUpgrade(plano.id).subscribe({
       next: (novaAssinatura) => {
         this.assinatura.set(novaAssinatura);

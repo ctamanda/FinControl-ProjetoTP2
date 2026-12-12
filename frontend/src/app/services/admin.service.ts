@@ -32,14 +32,14 @@ export class AdminService {
   }
 
   // Métricas SaaS (MRR, churn, conversão) — apenas SUPER_ADMIN.
-  buscarMetricasSaas(): Observable<MetricasSaas> {
-    return this.http.get<MetricasSaas>(`${this.apiUrl}/metricas-saas`);
+  buscarMetricasSaas(mes: string): Observable<MetricasSaas> {
+    return this.http.get<MetricasSaas>(`${this.apiUrl}/metricas-saas`, { params: { mes } });
   }
 
   // ---------------------------------------------------------- usuários
 
   listarUsuarios(
-    filtro: { busca?: string; role?: Role | ''; ativo?: boolean | null; situacao?: SituacaoUsuario | '' },
+    filtro: { busca?: string; role?: Role | ''; ativo?: boolean | null; situacao?: SituacaoUsuario | ''; plano?: 'PRO' | '' },
     page = 0,
     pageSize = 20,
   ): Observable<PageResponse<Usuario>> {

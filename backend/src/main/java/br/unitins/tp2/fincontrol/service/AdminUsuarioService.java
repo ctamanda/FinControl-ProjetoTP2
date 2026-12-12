@@ -12,6 +12,7 @@ import br.unitins.tp2.fincontrol.exception.ValidationException;
 import br.unitins.tp2.fincontrol.model.Modulo;
 import br.unitins.tp2.fincontrol.model.Role;
 import br.unitins.tp2.fincontrol.model.SituacaoUsuario;
+import br.unitins.tp2.fincontrol.model.StatusAssinatura;
 import br.unitins.tp2.fincontrol.model.Usuario;
 import br.unitins.tp2.fincontrol.repository.AuditoriaRepository;
 import br.unitins.tp2.fincontrol.repository.CategoriaRepository;
@@ -62,7 +63,8 @@ public class AdminUsuarioService {
     public static final int DIAS_SEM_ACESSO = 30;
 
     // "busca" procura no nome e no e-mail; os demais filtros são opcionais.
-    public PanacheQuery<Usuario> pesquisar(String busca, Role role, Boolean ativo, SituacaoUsuario situacao) {
+    public PanacheQuery<Usuario> pesquisar(
+            String busca, Role role, Boolean ativo, SituacaoUsuario situacao, String plano) {
         StringBuilder where = new StringBuilder("1 = 1");
         Parameters params = new Parameters();
         if (busca != null && !busca.isBlank()) {
@@ -87,6 +89,19 @@ public class AdminUsuarioService {
             where.append(" and u.role = :pessoal and u.ativo = true"
                     + " and not exists (select t.id from Transacao t where t.usuario = u)");
             params.and("pessoal", Role.PESSOAL);
+        }
+        if (plano != null && !plano.isBlank()) {
+            if (!"PRO".equalsIgnoreCase(plano.trim())) {
+                throw ValidationException.of("plano", "O único plano aceito para este filtro é PRO.");
+            }
+            where.append("""
+                     and exists (
+                         select a.id from Assinatura a
+                         where a.usuario = u and a.status = :statusAssinatura
+                           and lower(a.plano.nome) = :plano
+                     )
+                    """);
+            params.and("statusAssinatura", StatusAssinatura.ATIVA).and("plano", "pro");
         }
         return repository.find("from Usuario u where " + where + " order by u.nome, u.id", params);
     }

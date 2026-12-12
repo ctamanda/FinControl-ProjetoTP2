@@ -11,28 +11,41 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class AssinaturaRepository implements PanacheRepositoryBase<Assinatura, Long> {
 
-    public BigDecimal calcularMrr() {
+    public BigDecimal calcularMrr(LocalDate inicioMes, LocalDate fimMes) {
         BigDecimal soma = getEntityManager().createQuery("""
                 select sum(a.plano.valorMensal)
                 from Assinatura a
-                where a.status = :status and lower(a.plano.nome) = 'pro'
+                where (a.status = :statusAtiva
+                       or (a.status = :statusCancelada and a.dataFim is not null))
+                  and lower(a.plano.nome) = 'pro'
+                  and a.dataInicio <= :fimMes
+                  and (a.dataFim is null or a.dataFim >= :inicioMes)
                 """, BigDecimal.class)
-                .setParameter("status", StatusAssinatura.ATIVA)
+                .setParameter("statusAtiva", StatusAssinatura.ATIVA)
+                .setParameter("statusCancelada", StatusAssinatura.CANCELADA)
+                .setParameter("inicioMes", inicioMes)
+                .setParameter("fimMes", fimMes)
                 .getSingleResult();
         return soma != null ? soma : BigDecimal.ZERO;
     }
 
-    public long countAtivasPorNomePlano(String nomePlano) {
-        return count("status = ?1 and lower(plano.nome) = lower(?2)", StatusAssinatura.ATIVA, nomePlano);
+    public long countVigentesPorNomePlano(String nomePlano, LocalDate inicioMes, LocalDate fimMes) {
+        return count(
+                "(status = ?1 or (status = ?2 and dataFim is not null)) and lower(plano.nome) = lower(?3) and dataInicio <= ?5 and (dataFim is null or dataFim >= ?4)",
+                StatusAssinatura.ATIVA,
+                StatusAssinatura.CANCELADA,
+                nomePlano,
+                inicioMes,
+                fimMes);
     }
 
     public long countCanceladasNoMes(LocalDate inicio, LocalDate fim) {
-        return count("status = ?1 and ((dataFim is not null and dataFim between ?2 and ?3) or (dataFim is null and dataAlteracao between ?4 and ?5))",
+        return count("status = ?1 and ((dataAlteracao is not null and dataAlteracao >= ?2 and dataAlteracao < ?3) or (dataAlteracao is null and dataFim between ?4 and ?5))",
                 StatusAssinatura.CANCELADA,
-                inicio,
-                fim,
                 inicio.atStartOfDay(),
-                fim.atTime(23, 59, 59, 999999999));
+                fim.plusDays(1).atStartOfDay(),
+                inicio,
+                fim);
     }
 
     public long countNovasProNoMes(LocalDate inicio, LocalDate fim) {

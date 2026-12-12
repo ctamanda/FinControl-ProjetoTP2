@@ -60,20 +60,21 @@ public class AdminUsuarioResource {
             @QueryParam("role") Role role,
             @QueryParam("ativo") Boolean ativo,
             @QueryParam("situacao") SituacaoUsuario situacao,
+            @QueryParam("plano") String plano,
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("pageSize") @DefaultValue("20") int pageSize) {
         AdminConsultaService.validarPaginacao(page, pageSize);
-        PanacheQuery<Usuario> query = service.pesquisar(busca, role, ativo, situacao);
+        PanacheQuery<Usuario> query = service.pesquisar(busca, role, ativo, situacao, plano);
         List<Usuario> usuarios = query.page(page, pageSize).list();
         List<Long> ids = usuarios.stream().map(Usuario::getId).toList();
         java.util.Map<Long, String> planos = assinaturaRepository.buscarPlanosPorUsuarioIds(ids);
 
         return PageResponse.of(usuarios, page, pageSize, query.count(), u -> {
-            String plano = planos.get(u.getId());
-            if (plano == null && u.getRole() == Role.PESSOAL) {
-                plano = "Free";
+            String planoUsuario = planos.get(u.getId());
+            if (planoUsuario == null && u.getRole() == Role.PESSOAL) {
+                planoUsuario = "Free";
             }
-            return UsuarioResponseMapper.toResponse(u, plano);
+            return UsuarioResponseMapper.toResponse(u, planoUsuario);
         });
     }
 

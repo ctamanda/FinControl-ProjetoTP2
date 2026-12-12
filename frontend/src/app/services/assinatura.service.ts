@@ -21,6 +21,16 @@ export class AssinaturaService {
     return this.http.get<Plano[]>(`${this.apiUrl}/planos`);
   }
 
+  iniciarCheckout(): Observable<{ init_point: string }> {
+    return this.http.post<{ init_point: string }>(`${this.apiUrl}/checkout`, null);
+  }
+
+  confirmarPagamento(): Observable<Assinatura> {
+    return this.http.post<Assinatura>(`${this.apiUrl}/confirmar`, null).pipe(
+      tap((assinatura) => this.assinaturaAtual.set(assinatura))
+    );
+  }
+
   fazerUpgrade(planoId: number): Observable<Assinatura> {
     return this.http.post<Assinatura>(`${this.apiUrl}/upgrade/${planoId}`, {}).pipe(
       tap((assinatura) => this.assinaturaAtual.set(assinatura))

@@ -128,6 +128,18 @@ export const routes: Routes = [
                 title: 'Planos de Assinatura · FinControl',
             },
             {
+                path: 'assinatura',
+                children: [
+                    {
+                        path: 'sucesso',
+                        loadComponent: () =>
+                            import('./components/assinatura-sucesso/assinatura-sucesso.component')
+                                .then((m) => m.AssinaturaSucessoComponent),
+                        title: 'Assinatura Pro · FinControl',
+                    },
+                ],
+            },
+            {
                 path: 'configuracoes',
                 loadComponent: () => import('./components/configuracoes/configuracoes').then((m) => m.Configuracoes),
                 title: 'Funcionalidades · FinControl',

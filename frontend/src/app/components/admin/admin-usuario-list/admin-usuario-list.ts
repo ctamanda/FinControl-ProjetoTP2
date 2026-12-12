@@ -19,9 +19,10 @@ import { SituacaoUsuario } from '../../../models/admin.model';
 import { AdminService } from '../../../services/admin.service';
 
 // As abas, mais os dois filtros que só chegam pelo painel (?filtro=SEM_ACESSO_30_DIAS).
-type Filtro = 'TODOS' | 'ATIVOS' | 'INATIVOS' | 'BLOQUEADOS' | 'ADMINS' | 'SEM_ACESSO_30_DIAS' | 'SEM_LANCAMENTO';
+type Filtro = 'TODOS' | 'ATIVOS' | 'INATIVOS' | 'BLOQUEADOS' | 'ADMINS' | 'PRO' | 'SEM_ACESSO_30_DIAS' | 'SEM_LANCAMENTO';
 
 const FILTROS_DO_PAINEL: Partial<Record<Filtro, string>> = {
+  PRO: 'assinantes do plano Pro',
   SEM_ACESSO_30_DIAS: 'contas pessoais ativas sem entrar há 30 dias ou mais',
   SEM_LANCAMENTO: 'contas pessoais ativas que nunca fizeram um lançamento',
 };
@@ -48,7 +49,7 @@ export class AdminUsuarioList implements OnInit {
   private readonly snack = inject(MatSnackBar);
   protected readonly eu = inject(UsuarioService).perfil;
 
-  protected readonly colunas = ['usuario', 'perfil', 'situacao', 'acesso', 'cadastro', 'acoes'];
+  protected readonly colunas = ['usuario', 'perfil', 'plano', 'situacao', 'acesso', 'cadastro', 'acoes'];
   protected readonly rotulosRole: Record<string, string> = ROTULOS_ROLE;
   protected readonly filtros: { valor: Filtro; rotulo: string }[] = [
     { valor: 'TODOS', rotulo: 'Todos' },
@@ -56,6 +57,7 @@ export class AdminUsuarioList implements OnInit {
     { valor: 'INATIVOS', rotulo: 'Inativos' },
     { valor: 'BLOQUEADOS', rotulo: 'Bloqueados' },
     { valor: 'ADMINS', rotulo: 'Administradores' },
+    { valor: 'PRO', rotulo: 'Assinantes Pro' },
   ];
   protected readonly filtrosDoPainel = FILTROS_DO_PAINEL;
 
@@ -91,6 +93,7 @@ export class AdminUsuarioList implements OnInit {
           role: this.filtro() === 'ADMINS' ? 'SUPER_ADMIN' : '',
           ativo: this.filtro() === 'ATIVOS' ? true : this.filtro() === 'INATIVOS' ? false : null,
           situacao: situacaoDo(this.filtro()),
+          plano: this.filtro() === 'PRO' ? 'PRO' : '',
         },
         this.pagina(),
         this.tamanho(),

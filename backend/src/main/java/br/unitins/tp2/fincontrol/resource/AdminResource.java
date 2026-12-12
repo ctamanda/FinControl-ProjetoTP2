@@ -49,7 +49,7 @@ import jakarta.ws.rs.core.Response;
 // Painel administrativo do FinControl: só SUPER_ADMIN.
 // Usuários ficam em AdminUsuarioResource.
 @Path("admin")
-@RolesAllowed("ADMIN")
+@RolesAllowed({"SUPER_ADMIN", "ADMIN"})
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class AdminResource {
@@ -80,9 +80,9 @@ public class AdminResource {
 
     @GET
     @Path("metricas-saas")
-    @RolesAllowed("SUPER_ADMIN")
-    public MetricasSaasResponseDTO metricasSaas() {
-        return metricasSaasService.calcularMetricas();
+    @RolesAllowed({"SUPER_ADMIN", "ADMIN"})
+    public MetricasSaasResponseDTO metricasSaas(@QueryParam("mes") String mes) {
+        return metricasSaasService.calcularMetricas(lerMes(mes));
     }
 
     @GET

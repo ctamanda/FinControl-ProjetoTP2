@@ -10,6 +10,7 @@ import br.unitins.tp2.fincontrol.model.Usuario;
 public interface AssinaturaService {
     Assinatura buscarAssinaturaAtiva(Usuario usuario);
     AssinaturaResponseDTO alterarPlano(Usuario usuario, Long planoId);
+    AssinaturaResponseDTO confirmarAssinatura(Usuario usuario);
     List<PlanoResponseDTO> listarPlanos();
     AssinaturaResponseDTO obterAssinaturaDoUsuario(Usuario usuario);
 

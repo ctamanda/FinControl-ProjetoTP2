@@ -1,0 +1,29 @@
+<main class="pagina-assinatura" aria-live="polite">
+  <mat-card class="cartao-status">
+    @if (carregando()) {
+      <mat-card-content class="estado-carregando" role="status">
+        <mat-spinner diameter="48" />
+        <p>Confirmando seu pagamento...</p>
+      </mat-card-content>
+    } @else if (erro()) {
+      <mat-card-content class="estado-erro" role="alert">
+        <mat-icon class="icone-erro">error_outline</mat-icon>
+        <h1>Não foi possível confirmar o pagamento</h1>
+        <p>{{ erro() }}</p>
+        <div class="acoes">
+          <button mat-stroked-button type="button" (click)="confirmarPagamento()" [disabled]="carregando()">
+            Tentar novamente
+          </button>
+          <a mat-flat-button routerLink="/planos">Voltar aos planos</a>
+        </div>
+      </mat-card-content>
+    } @else if (pagamentoConfirmado()) {
+      <mat-card-content class="estado-sucesso">
+        <mat-icon class="icone-sucesso">check_circle</mat-icon>
+        <h1>Pagamento aprovado! Seu plano Pro está ativo.</h1>
+        <p>Obrigado por escolher o FinControl Pro.</p>
+        <a mat-flat-button routerLink="/dashboard">Voltar ao Dashboard</a>
+      </mat-card-content>
+    }
+  </mat-card>
+</main>

@@ -112,6 +112,13 @@
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>url-connection-client</artifactId>
         </dependency>
+
+        <!-- Mercado Pago SDK -->
+        <dependency>
+            <groupId>com.mercadopago</groupId>
+            <artifactId>sdk-java</artifactId>
+            <version>2.1.26</version>
+        </dependency>
         <!-- BCrypt (BcryptUtil) para hash de senha -->
         <dependency>
             <groupId>io.quarkus</groupId>

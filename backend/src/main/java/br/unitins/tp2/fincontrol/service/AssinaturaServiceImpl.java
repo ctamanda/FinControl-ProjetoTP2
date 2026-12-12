@@ -38,7 +38,10 @@ public class AssinaturaServiceImpl implements AssinaturaService {
 
     @Override
     public Assinatura buscarAssinaturaAtiva(Usuario usuario) {
-        return assinaturaRepository.find("usuario = ?1 and status = ?2", usuario, StatusAssinatura.ATIVA).firstResult();
+        LocalDate hoje = LocalDate.now();
+        return assinaturaRepository.find(
+                "usuario = ?1 and status = ?2 and dataInicio <= ?3 and (dataFim is null or dataFim >= ?3)",
+                usuario, StatusAssinatura.ATIVA, hoje).firstResult();
     }
 
     @Override
@@ -66,6 +69,16 @@ public class AssinaturaServiceImpl implements AssinaturaService {
     }
 
     @Override
+    @Transactional
+    public AssinaturaResponseDTO confirmarAssinatura(Usuario usuario) {
+        Plano planoPro = planoRepository.find("lower(nome) = ?1", "pro").firstResult();
+        if (planoPro == null) {
+            throw new ResourceNotFoundException("Plano Pro não encontrado.");
+        }
+        return alterarPlano(usuario, planoPro.getId());
+    }
+
+    @Override
     public List<PlanoResponseDTO> listarPlanos() {
         return planoRepository.listAll().stream()
                 .map(this::mapPlanoToDto)
@@ -87,12 +100,7 @@ public class AssinaturaServiceImpl implements AssinaturaService {
             return;
         }
 
-        Assinatura assinatura = buscarAssinaturaAtiva(usuario);
-        if (assinatura == null || assinatura.getPlano() == null) {
-            return;
-        }
-
-        Plano plano = assinatura.getPlano();
+        Plano plano = obterPlanoEfetivo(usuario);
         Integer limite = plano.getLimiteTransacoesMes();
         if (limite != null) {
             YearMonth mesAtual = YearMonth.now();
@@ -100,7 +108,8 @@ public class AssinaturaServiceImpl implements AssinaturaService {
             LocalDate fim = mesAtual.atEndOfMonth();
             long total = transacaoRepository.contarPorUsuarioENoMes(usuario, inicio, fim);
             if (total >= limite) {
-                throw new LimitePlanoException("Limite mensal de " + limite + " transações atingido para o plano " + plano.getNome() + ". Faça upgrade para o plano Pro para transações ilimitadas.");
+                throw new LimitePlanoException("Você atingiu o limite mensal de " + limite
+                        + " transações do Plano " + plano.getNome() + ". Faça upgrade para o Pro.");
             }
         }
     }
@@ -111,19 +120,31 @@ public class AssinaturaServiceImpl implements AssinaturaService {
             return;
         }
 
-        Assinatura assinatura = buscarAssinaturaAtiva(usuario);
-        if (assinatura == null || assinatura.getPlano() == null) {
-            return;
-        }
-
-        Plano plano = assinatura.getPlano();
+        Plano plano = obterPlanoEfetivo(usuario);
         Integer limite = plano.getLimiteContas();
         if (limite != null) {
             long total = contaRepository.countAtivas(usuario);
             if (total >= limite) {
-                throw new LimitePlanoException("Limite de " + limite + " conta(s) financeira(s) atingido para o plano " + plano.getNome() + ". Faça upgrade para o plano Pro para adicionar mais contas.");
+                throw new LimitePlanoException("Você atingiu o limite de " + limite
+                        + " contas do Plano " + plano.getNome() + ". Faça upgrade para o Pro.");
             }
         }
+    }
+
+    private Plano obterPlanoEfetivo(Usuario usuario) {
+        Assinatura assinatura = buscarAssinaturaAtiva(usuario);
+        if (assinatura != null) {
+            if (assinatura.getPlano() == null) {
+                throw new IllegalStateException("A assinatura ativa do usuário não possui um plano associado.");
+            }
+            return assinatura.getPlano();
+        }
+
+        Plano planoFree = planoRepository.find("lower(nome) = ?1", "free").firstResult();
+        if (planoFree == null) {
+            throw new IllegalStateException("O Plano Free não está cadastrado; não é possível validar os limites.");
+        }
+        return planoFree;
     }
 
     private AssinaturaResponseDTO mapToDto(Assinatura assinatura) {

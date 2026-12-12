@@ -112,6 +112,7 @@ export class AdminPainel implements OnDestroy {
   protected readonly erroMetricas = signal('');
   protected readonly diaAtual = signal(new Date().getDate());
   private consulta?: Subscription;
+  private consultaMetricas?: Subscription;
 
   constructor() {
     // O painel olha para o passado: o seletor para no mês atual.
@@ -121,11 +122,13 @@ export class AdminPainel implements OnDestroy {
     }
     effect(() => this.carregarPainel(this.mes.chave()));
     effect(() => this.carregarUsuarios(this.aba()));
+    effect(() => this.carregarMetricasSaas(this.mes.chave()));
     this.recarregarAuditoria();
-    this.carregarMetricasSaas();
   }
 
   ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+    this.consultaMetricas?.unsubscribe();
     this.mes.mesesAnteriores.set(null);
   }
 
@@ -311,10 +314,11 @@ export class AdminPainel implements OnDestroy {
     this.adminService.listarAuditoria({}, 0, 5).subscribe({ next: (r) => this.auditoria.set(r.items), error: () => {} });
   }
 
-  carregarMetricasSaas(): void {
+  carregarMetricasSaas(mes = this.mes.chave()): void {
+    this.consultaMetricas?.unsubscribe();
     this.carregandoMetricas.set(true);
     this.erroMetricas.set('');
-    this.adminService.buscarMetricasSaas().subscribe({
+    this.consultaMetricas = this.adminService.buscarMetricasSaas(mes).subscribe({
       next: (m) => {
         this.metricasSaas.set(m);
         this.carregandoMetricas.set(false);
